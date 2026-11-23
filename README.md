@@ -4,6 +4,16 @@ Application personnelle Android TV, en français : un seul film à la fois, selo
 vos plateformes et vos goûts. Compatible Android 8 (API 26) et plus récent.
 Navigation et cycle d’activité vérifiés sur un émulateur Android 16 en format paysage.
 
+## Captures d’écran
+
+**Fiche du film**
+
+![Fiche CinéChoix sur Android TV avec le résumé à gauche, l’affiche et les acteurs à droite, et les commandes en bas.](docs/captures/fiche-android-tv.webp)
+
+**Bande-annonce en plein écran**
+
+![Bande-annonce dans CinéChoix avec le titre en haut à gauche et le bouton Retour dans la barre du bas.](docs/captures/bande-annonce-android-tv.webp)
+
 ## Utilisation
 
 Sur Android TV, la fiche place le résumé à gauche, l’affiche au-dessus des acteurs à droite et le nom du profil suivi de son avatar en haut à droite. Le visuel paysage sert de fond, avec l’affiche en solution de repli.
