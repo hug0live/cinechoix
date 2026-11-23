@@ -1,0 +1,62 @@
+plugins {
+    id 'com.android.application'
+}
+
+def googleConfigPath = providers.gradleProperty('cinechoixGoogleOAuthFile').orNull
+def googleConfig = googleConfigPath ? new groovy.json.JsonSlurper().parse(rootProject.file(googleConfigPath)) : [:]
+def googleClient = googleConfig.installed ?: googleConfig
+
+android {
+    namespace 'fr.cinechoix'
+    compileSdk 34
+    buildFeatures { buildConfig true }
+    sourceSets.androidTest.assets.srcDir('src/test/resources')
+
+    defaultConfig {
+        applicationId 'fr.cinechoix'
+        minSdk 26
+        targetSdk 34
+        versionCode 99
+        versionName '1.5.93'
+        buildConfigField 'String', 'GOOGLE_CLIENT_ID', groovy.json.JsonOutput.toJson(googleClient.client_id ?: '')
+        buildConfigField 'String', 'GOOGLE_CLIENT_SECRET', groovy.json.JsonOutput.toJson(googleClient.client_secret ?: '')
+        testInstrumentationRunner 'android.test.InstrumentationTestRunner'
+    }
+
+    buildTypes {
+        debug {
+            applicationIdSuffix '.debug'
+        }
+        release {
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            if (providers.gradleProperty('cinechoixLocalSigning').orNull == 'true') {
+                signingConfig signingConfigs.debug
+            }
+        }
+    }
+
+    compileOptions {
+        coreLibraryDesugaringEnabled true
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    implementation 'androidx.media3:media3-exoplayer:1.4.1'
+    implementation 'androidx.media3:media3-exoplayer-hls:1.4.1'
+    implementation 'androidx.media3:media3-datasource-okhttp:1.4.1'
+    implementation 'androidx.media3:media3-ui:1.4.1'
+    implementation 'com.squareup.okhttp3:okhttp:4.12.0'
+    implementation 'com.google.guava:guava:33.7.2-android'
+    implementation 'com.github.TeamNewPipe:NewPipeExtractor:v0.27.1'
+    implementation 'com.github.TeamNewPipe:nanojson:e9d656ddb49a412a5a0a5d5ef20ca7ef09549996'
+    coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs_nio:2.1.5'
+    implementation 'com.google.zxing:core:3.5.4'
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.json:json:20180813'
+    androidTestImplementation files("${android.sdkDirectory}/platforms/android-34/optional/android.test.runner.jar")
+    androidTestImplementation files("${android.sdkDirectory}/platforms/android-34/optional/android.test.base.jar")
+}

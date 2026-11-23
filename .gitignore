@@ -1,0 +1,17 @@
+.gradle/
+.wrangler/
+.serena/
+.superpowers/
+.idea/
+**/build/
+local.properties
+*.keystore
+*.jks
+*.apk
+*.aab
+tmdb-token.txt
+google-oauth.json
+/AGENTS.md
+/VALIDATION.md
+/docs/superpowers/
+/wrangler.jsonc
