@@ -1,6 +1,6 @@
 import {useEffect, useRef, useState} from "react";
 import * as ReactNative from "react-native";
-import {Linking, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View} from "react-native";
+import {DeviceEventEmitter, Linking, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View} from "react-native";
 import {useEvent} from "expo";
 import {Image} from "expo-image";
 import {useVideoPlayer, VideoView, VideoPlayer} from "expo-video";
@@ -54,6 +54,12 @@ function Trailer({close,prepared}: {close:()=>void;prepared?:VideoPlayer}) {
   </Modal>;
 }
 
+function PreparedPlayer({onReady}: {onReady:(player:VideoPlayer|undefined)=>void}) {
+  const player=useVideoPlayer(trailerSource);
+  useEffect(()=>{onReady(player);return ()=>onReady(undefined);},[player,onReady]);
+  return null;
+}
+
 export default function App(){
   const [queue,setQueue]=useState(demo.slice(0,6));
   const [token,setToken]=useState("");
@@ -61,7 +67,7 @@ export default function App(){
   const [settings,setSettings]=useState(false);
   const [video,setVideo]=useState(false);
   const [preload,setPreload]=useState(false);
-  const prepared=useVideoPlayer(preload?trailerSource:null);
+  const [prepared,setPrepared]=useState<VideoPlayer>();
   const [backup,setBackup]=useState<ReturnType<typeof restoreBackup>>();
   const [youtube,setYouTube]=useState<string|null>(null);
   const [classification,setClassification]=useState<"seen"|"rejected"|null>(null);
@@ -143,6 +149,13 @@ export default function App(){
     if(!live && film.id===1){setVideo(true);return;}
     if(film.trailer && supportsYouTube)setYouTube(film.trailer);
   }
+  useEffect(()=>{
+    if(!tv || Platform.OS!=="android")return;
+    const listener=DeviceEventEmitter.addListener("cinechoixMediaKey",()=>{
+      if(!settings && !video && !youtube && !classification)playTrailer();
+    });
+    return ()=>listener.remove();
+  },[settings,video,youtube,classification,film,live]);
   useTVEventHandler(event=>{
     if(!tv || settings || video || youtube || classification || event.eventKeyAction===0)return;
     const now=Date.now();
@@ -153,7 +166,7 @@ export default function App(){
       case "down":next();break;
       case "left":setClassification("seen");break;
       case "right":setClassification("rejected");break;
-      case "playPause":playTrailer();break;
+      case "playPause":if(Platform.OS!=="android")playTrailer();break;
     }
   });
 
@@ -189,6 +202,7 @@ export default function App(){
       <ScrollView contentContainerStyle={styles.mobileCard}>{posterSource && <Image source={posterSource} style={styles.mobilePoster} contentFit="contain"/>}
         {info}{actions}</ScrollView>}
     {tv && actions}
+    {preload && <PreparedPlayer onReady={setPrepared}/>}
     {video && <Trailer close={()=>setVideo(false)} prepared={preload?prepared:undefined}/>}
     {youtube && <Modal visible onRequestClose={()=>setYouTube(null)}>
       <View style={styles.videoPage}><YouTube id={youtube}/>

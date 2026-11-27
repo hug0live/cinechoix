@@ -14,6 +14,7 @@ target.build_configurations.each do |config|
     'GENERATE_INFOPLIST_FILE' => 'YES',
     'PRODUCT_BUNDLE_IDENTIFIER' => "fr.cinechoix.prototype.#{tv ? 'tv' : 'ios'}.uitests",
     'SWIFT_VERSION' => '5.0',
+    'PRODUCT_NAME' => 'PrototypeUITests',
     'TEST_TARGET_NAME' => app.name,
     'TARGETED_DEVICE_FAMILY' => tv ? '3' : '1,2'
   })
