@@ -33,6 +33,33 @@ final class PrototypeUITests: XCTestCase {
         capture("transition")
     }
 
+    #if os(iOS)
+    func testOfficialYouTubePlayer() {
+        let app = XCUIApplication()
+        app.launch()
+        let settings = app.buttons["Réglages"]
+        XCTAssertTrue(settings.waitForExistence(timeout: 30))
+        settings.tap()
+        let officialPlayer = app.buttons["Essayer le lecteur officiel YouTube"]
+        for _ in 0..<3 where !officialPlayer.isHittable {
+            app.swipeUp()
+        }
+        guard officialPlayer.isHittable else {
+            XCTFail("Le réglage du lecteur officiel n’est pas accessible")
+            return
+        }
+        officialPlayer.tap()
+        XCTAssertTrue(app.webViews.firstMatch.waitForExistence(timeout: 20))
+        // Wait for network video and capture two frames for visual verification.
+        Thread.sleep(forTimeInterval: 8)
+        capture("youtube-debut")
+        Thread.sleep(forTimeInterval: 4)
+        capture("youtube-suite")
+        app.buttons["Retour à la fiche"].tap()
+        XCTAssertTrue(app.staticTexts["Big Buck Bunny"].waitForExistence(timeout: 10))
+    }
+    #endif
+
     private func capture(_ name: String) {
         let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         attachment.name = name
