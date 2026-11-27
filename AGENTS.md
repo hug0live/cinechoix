@@ -1,0 +1,11 @@
+# CinéChoix 2.0
+
+- Préfixer les commandes terminal par `rtk`. Les consignes locales RTK sont dans `~/.codex/RTK.md` si ce fichier existe.
+- Travailler sur la branche de migration dans son worktree. Garder `main` et l’application Java installée intacts pendant la migration. Employer les identifiants `fr.cinechoix.prototype` et `fr.cinechoix.prototype.tv` pour les builds de test.
+- Effectuer les modifications, installations et tests sur le PC et ses émulateurs. Accéder à la TV physique sur instruction explicite, vérifier qu’elle est disponible avant de lancer un parcours et laisser ADB actif. Ne jamais régler `adb_enabled` ni `adb_wifi_enabled` à 0.
+- Utiliser un seul projet Expo avec React Native TV. Mettre le domaine et les cas d’usage en TypeScript partagé. Les adaptateurs portent le réseau, le stockage, la vidéo, OAuth et les liens. Les écrans reçoivent des capacités et des actions. Garder le focus et les raccourcis dans la présentation TV, les interactions tactiles et adaptatives dans la présentation mobile.
+- Cibles de première publication définies dans [la matrice](docs/migration-cinechoix-2.md). Tester la compilation tvOS avec le reste des cibles. La publication Apple TV suit son propre critère vidéo.
+- Garder Android ARM 32 et 64 bits. Utiliser Linux pour Android et macOS distant pour Apple. Vérifier TypeScript, les tests métier, le parcours Android et les compilations Apple après un changement affectant les dépendances ou les adaptateurs.
+- Utiliser les lecteurs et API autorisés. Respecter leurs contrôles de lecture, publicités et limitations de préchargement. L’ouverture d’une application doit être distinguée de l’ouverture du film et de sa lecture.
+- Garder jetons, clients privés, sauvegardes personnelles, logs et APK de test hors Git. Les tests reproductibles utilisent des fixtures synthétiques ou librement réutilisables. Faire valider un import avant écriture et isoler les données de chaque profil. Aucun envoi sur les stores sans instruction.
+- Consigner les preuves matérielles et simulées séparément. Avant de porter une fonction, lire sa ligne dans [la matrice](docs/migration-cinechoix-2.md) et les tests Java associés. Préserver les choix et données existants, puis ajouter le test TypeScript qui rend la parité vérifiable.
