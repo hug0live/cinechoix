@@ -18,7 +18,8 @@ def run(*command):
 
 def tree():
     output = run("exec-out", "uiautomator", "dump", "/dev/tty")
-    return list(xml.fromstring(output[output.index(b"<?xml"):output.index(b"</hierarchy>") + 12]).iter("node"))
+    start, end = output.find(b"<?xml"), output.find(b"</hierarchy>")
+    return list(xml.fromstring(output[start:end + 12]).iter("node")) if 0 <= start < end else []
 
 
 def find(label, timeout=25):
@@ -69,7 +70,6 @@ key(4)
 find("Big Buck Bunny")
 if target == "tv":
     key(21)
-    nodes = tree()
     for _ in range(5):
         entry = find("↓  Indécis")
         if entry.get("focused") == "true":
