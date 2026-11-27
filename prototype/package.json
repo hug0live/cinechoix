@@ -1,0 +1,23 @@
+{
+  "name": "cinechoix-tv-prototype",
+  "version": "0.1.0",
+  "private": true,
+  "main": "index.ts",
+  "scripts": {
+    "check": "tsc --noEmit",
+    "test": "node --experimental-strip-types --test model.test.ts"
+  },
+  "dependencies": {
+    "@react-native-tvos/config-tv": "0.1.7",
+    "expo": "56.0.24",
+    "expo-intent-launcher": "56.0.4",
+    "expo-video": "56.1.4",
+    "react": "19.2.3",
+    "react-native": "npm:react-native-tvos@0.85.3-3"
+  },
+  "devDependencies": {
+    "@types/node": "^24",
+    "@types/react": "~19.2.0",
+    "typescript": "~5.9.3"
+  }
+}

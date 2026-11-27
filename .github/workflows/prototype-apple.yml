@@ -1,0 +1,62 @@
+name: Prototype Apple
+on:
+  push:
+    branches: [prototype/react-native]
+    paths: [prototype/**, .github/workflows/prototype-apple.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  simulator:
+    runs-on: macos-26
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: iOS
+            tv: "0"
+            destination: iOS Simulator
+          - name: tvOS
+            tv: "1"
+            destination: tvOS Simulator
+    name: ${{ matrix.name }} simulator
+    defaults:
+      run:
+        working-directory: prototype
+    env:
+      CI: "1"
+      EXPO_NO_TELEMETRY: "1"
+      EXPO_TV: ${{ matrix.tv }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: prototype/package-lock.json
+      - run: |
+          node --version
+          xcodebuild -version
+          xcodebuild -showsdks
+          npm ci
+          npm run check
+          npm test
+      - run: npx expo prebuild --platform ios --clean --no-install
+      - run: pod install --project-directory=ios
+      - name: Compile
+        shell: bash
+        run: |
+          set -o pipefail
+          workspace=$(find ios -maxdepth 1 -name "*.xcworkspace" -print -quit)
+          scheme=$(xcodebuild -list -workspace "$workspace" -json | jq -r ".workspace.schemes[] | select(startswith(\"Cin\"))" | head -n1)
+          test -n "$scheme"
+          xcodebuild -workspace "$workspace" -scheme "$scheme" -configuration Debug \
+            -destination "generic/platform=${{ matrix.destination }}" -derivedDataPath "$RUNNER_TEMP/cinechoix-build" \
+            CODE_SIGNING_ALLOWED=NO build -quiet
+          find "$RUNNER_TEMP/cinechoix-build/Build/Products" -maxdepth 2 -name "*.app" -print
+      - uses: actions/upload-artifact@v4
+        with:
+          name: prototype-${{ matrix.name }}-simulator
+          path: ${{ runner.temp }}/cinechoix-build/Build/Products/Debug-*/*.app
+          if-no-files-found: error
