@@ -4,6 +4,7 @@ import {Linking, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextI
 import {useEvent} from "expo";
 import {Image} from "expo-image";
 import {useVideoPlayer, VideoView} from "expo-video";
+import {YouTube, supportsYouTube} from "./YouTube";
 import {openApplication} from "expo-intent-launcher";
 import {details, driveDeviceCode, driveProbe, Film, image, mergeQueue, readBackup, tmdb} from "./model";
 
@@ -33,13 +34,16 @@ function Action({label, onPress, primary=false, preferred=false}: {
 }
 
 function Trailer({close}: {close:()=>void}) {
+  const started=useRef(performance.now());
+  const [firstFrame,setFirstFrame]=useState<number>();
   const player=useVideoPlayer(trailerSource,p=>p.play());
   const {status,error}=useEvent(player,"statusChange",{status:player.status});
   const {isPlaying}=useEvent(player,"playingChange",{isPlaying:player.playing});
   return <Modal visible onRequestClose={close}>
     <View style={styles.videoPage}>
-      <VideoView player={player} style={styles.video} nativeControls contentFit="contain"/>
+      <VideoView player={player} style={styles.video} nativeControls contentFit="contain" onFirstFrameRender={()=>setFirstFrame(value=>value??Math.round(performance.now()-started.current))}/>
       <Text style={styles.meta}>{status==="error"?error?.message:isPlaying?"Vidéo en cours":"© 2008 Blender Foundation · Big Buck Bunny · CC BY 3.0"}</Text>
+      {firstFrame!==undefined && <Text style={styles.meta}>Premier rendu vidéo : {firstFrame} ms</Text>}
       <Action label="Retour à la fiche" onPress={close} preferred={tv}/>
     </View>
   </Modal>;
@@ -51,6 +55,9 @@ export default function App(){
   const [live,setLive]=useState(false);
   const [settings,setSettings]=useState(false);
   const [video,setVideo]=useState(false);
+  const [youtube,setYouTube]=useState<string|null>(null);
+  const [classification,setClassification]=useState<"seen"|"rejected"|null>(null);
+  const lastShortcut=useRef({type:"",at:0});
   const [message,setMessage]=useState("");
   const [json,setJson]=useState("");
   const [googleClient,setGoogleClient]=useState("");
@@ -126,12 +133,20 @@ export default function App(){
   }
   function playTrailer(){
     if(!live && film.id===1){setVideo(true);return;}
-    if(film.trailer)void Linking.openURL(`https://www.youtube.com/watch?v=${film.trailer}`)
-      .catch(()=>setMessage("YouTube ne peut pas être ouvert."));
+    if(film.trailer && supportsYouTube)setYouTube(film.trailer);
   }
   useTVEventHandler(event=>{
-    if(!tv || settings || video || event.eventKeyAction===1)return;
-    if(event.eventType==="playPause")playTrailer();
+    if(!tv || settings || video || youtube || classification || event.eventKeyAction===0)return;
+    const now=Date.now();
+    if(lastShortcut.current.type===event.eventType && now-lastShortcut.current.at<250)return;
+    lastShortcut.current={type:event.eventType,at:now};
+    switch(event.eventType){
+      case "up":setSettings(true);break;
+      case "down":next();break;
+      case "left":setClassification("seen");break;
+      case "right":setClassification("rejected");break;
+      case "playPause":playTrailer();break;
+    }
   });
 
   const backdrop=image(film.backdrop_path);
@@ -140,13 +155,13 @@ export default function App(){
   const backdropSource=backdrop?{uri:backdrop}:demoArtwork;
   const posterSource=poster?{uri:poster}:demoArtwork;
   const actions=<View style={[styles.actions,!tv && styles.mobileActions]}>
-    <Action label={tv?"←  Déjà vu":"Déjà vu"} onPress={next}/>
+    <Action label={tv?"←  Déjà vu":"Déjà vu"} onPress={()=>setClassification("seen")}/>
     {tv && <Action label="↑  Réglages" onPress={()=>setSettings(true)}/>}
     <Action label={tv?"↓  Indécis":"Film suivant"} onPress={next}/>
-    <Action label={tv?"→  Pas intéressé":"Pas intéressé"} onPress={next}/>
+    <Action label={tv?"→  Pas intéressé":"Pas intéressé"} onPress={()=>setClassification("rejected")}/>
     <Action label={tv?"OK  Regarder":"Ouvrir Netflix"} onPress={()=>void openStreaming()} primary preferred={tv}/>
-    {((!live && film.id===1)||film.trailer) &&
-      <Action label={live?"Voir sur YouTube":"▶  Bande-annonce"} onPress={playTrailer}/>}
+    {((!live && film.id===1)||(film.trailer && supportsYouTube)) &&
+      <Action label="▶  Bande-annonce" onPress={playTrailer}/>}
   </View>;
   const info=<View style={styles.info}>
     <Text accessibilityRole="header" numberOfLines={tv?2:undefined} style={[styles.title,!tv && styles.mobileTitle]}>{film.title}</Text>
@@ -167,6 +182,18 @@ export default function App(){
         {info}{actions}</ScrollView>}
     {tv && actions}
     {video && <Trailer close={()=>setVideo(false)}/>}
+    {youtube && <Modal visible onRequestClose={()=>setYouTube(null)}>
+      <View style={styles.videoPage}><YouTube id={youtube}/>
+        <Action label="Retour à la fiche" onPress={()=>setYouTube(null)}/></View>
+    </Modal>}
+    {classification && <Modal visible onRequestClose={()=>setClassification(null)}>
+      <View style={styles.settingsContent}>
+        <Text style={styles.title}>{classification==="seen"?"Déjà vu":"Pas intéressé"}</Text>
+        <Text style={styles.meta}>{film.title}</Text>
+        <Action label="Valider" onPress={()=>{setClassification(null);next();}} preferred={tv}/>
+        <Action label="Annuler" onPress={()=>setClassification(null)}/>
+      </View>
+    </Modal>}
     <Modal visible={settings} onRequestClose={()=>setSettings(false)}>
       <ScrollView style={styles.settings} contentContainerStyle={styles.settingsContent}>
         <Text style={styles.title}>Réglages du prototype</Text>
