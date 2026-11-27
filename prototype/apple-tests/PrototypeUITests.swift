@@ -7,7 +7,7 @@ final class PrototypeUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Big Buck Bunny"].waitForExistence(timeout: 30))
         capture("fiche")
         #if os(tvOS)
-        XCTAssertTrue(app.buttons["OK  Regarder"].isFocused)
+        XCTAssertTrue(app.buttons["OK  Regarder"].hasFocus)
         XCUIRemote.shared.press(.playPause)
         #else
         app.buttons["▶  Bande-annonce"].tap()

@@ -16,10 +16,8 @@ jobs:
         include:
           - name: iOS
             tv: "0"
-            destination: iOS Simulator
           - name: tvOS
             tv: "1"
-            destination: tvOS Simulator
     name: ${{ matrix.name }} simulator
     defaults:
       run:
@@ -44,33 +42,17 @@ jobs:
           npm test
       - run: npx expo prebuild --platform ios --clean --no-install --template expo-template-bare-minimum@56.0.38
       - run: pod install --project-directory=ios
-      - name: Compile
-        shell: bash
-        run: |
-          set -o pipefail
-          workspace=$(find ios -maxdepth 1 -name "*.xcworkspace" -print -quit)
-          scheme=$(xcodebuild -list -workspace "$workspace" -json | jq -r ".workspace.schemes[] | select(startswith(\"Cin\"))" | head -n1)
-          test -n "$scheme"
-          xcodebuild -workspace "$workspace" -scheme "$scheme" -configuration Release \
-            -destination "generic/platform=${{ matrix.destination }}" -derivedDataPath "$RUNNER_TEMP/cinechoix-build" \
-            CODE_SIGNING_ALLOWED=NO build -quiet
-          find "$RUNNER_TEMP/cinechoix-build/Build/Products" -maxdepth 2 -name "*.app" -print
-      - uses: actions/upload-artifact@v4
-        with:
-          name: prototype-${{ matrix.name }}-simulator
-          path: ${{ runner.temp }}/cinechoix-build/Build/Products/Release-*/*.app
-          if-no-files-found: error
-      - name: Run simulator UI tests
+      - name: Select simulator
+        id: simulator
         shell: bash
         run: |
           set -e -o pipefail
-          mkdir -p "$RUNNER_TEMP/cinechoix-ui"
-          export RESULT="$RUNNER_TEMP/cinechoix-ui/results.xcresult"
           device_pattern="^iPhone"
           native_platform=iOS
           if [[ "$EXPO_TV" == 1 ]]; then device_pattern="^Apple TV"; native_platform=tvOS; fi
           pick_device() {
-            xcrun simctl list devices available -j | jq -r --arg prefix "$device_pattern"               '[.devices[][] | select(.name | test($prefix))][0].udid // empty'
+            xcrun simctl list devices available -j | jq -r --arg prefix "$device_pattern" \
+              '[.devices[][] | select(.name | test($prefix))][0].udid // empty'
           }
           udid=$(pick_device)
           if [[ -z "$udid" ]]; then
@@ -78,11 +60,53 @@ jobs:
             udid=$(pick_device)
           fi
           test -n "$udid"
+          echo "udid=$udid" >> "$GITHUB_OUTPUT"
+          xcrun simctl boot "$udid" || true
+      - name: Compile
+        shell: bash
+        env:
+          UDID: ${{ steps.simulator.outputs.udid }}
+        run: |
+          set -e -o pipefail
+          workspace=$(find ios -maxdepth 1 -name "*.xcworkspace" -print -quit)
+          scheme=$(xcodebuild -list -workspace "$workspace" -json | jq -r '.workspace.schemes[] | select(startswith("Cin"))' | head -n1)
+          test -n "$scheme"
+          xcodebuild -workspace "$workspace" -scheme "$scheme" -configuration Release \
+            -destination "id=$UDID" -derivedDataPath "$RUNNER_TEMP/cinechoix-build" \
+            CODE_SIGNING_ALLOWED=NO build -quiet
+          find "$RUNNER_TEMP/cinechoix-build/Build/Products" -maxdepth 2 -name "*.app" -print
+      - uses: actions/upload-artifact@v4
+        with:
+          name: prototype-${{ matrix.name }}-simulator
+          path: ${{ runner.temp }}/cinechoix-build/Build/Products/Release-*/*.app
+          if-no-files-found: error
+      - name: Launch simulator
+        shell: bash
+        env:
+          UDID: ${{ steps.simulator.outputs.udid }}
+        run: |
+          set -e -o pipefail
+          mkdir -p "$RUNNER_TEMP/cinechoix-ui"
+          app=$(find "$RUNNER_TEMP/cinechoix-build/Build/Products" -maxdepth 2 -name 'Cin*.app' -print -quit)
+          bundle=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$app/Info.plist")
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl install "$UDID" "$app"
+          xcrun simctl launch "$UDID" "$bundle"
+          sleep 3
+          xcrun simctl io "$UDID" screenshot "$RUNNER_TEMP/cinechoix-ui/launch.png"
+      - name: Run simulator UI tests
+        shell: bash
+        env:
+          UDID: ${{ steps.simulator.outputs.udid }}
+        run: |
+          set -e -o pipefail
           ruby apple-tests/install.rb
           workspace=$(find ios -maxdepth 1 -name "*.xcworkspace" -print -quit)
-          xcrun simctl boot "$udid" || true
-          xcrun simctl bootstatus "$udid" -b
-          xcodebuild test -workspace "$workspace" -scheme PrototypeSmoke -configuration Release             -destination "id=$udid" -derivedDataPath "$RUNNER_TEMP/cinechoix-build"             -resultBundlePath "$RESULT" -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=NO             | tee "$RUNNER_TEMP/cinechoix-ui/test.log"
+          xcodebuild test -workspace "$workspace" -scheme PrototypeSmoke -configuration Release \
+            -destination "id=$UDID" -derivedDataPath "$RUNNER_TEMP/cinechoix-build" \
+            -resultBundlePath "$RUNNER_TEMP/cinechoix-ui/results.xcresult" \
+            -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=NO \
+            | tee "$RUNNER_TEMP/cinechoix-ui/test.log"
       - name: Export screenshots
         if: always()
         run: |
