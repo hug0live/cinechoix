@@ -42,7 +42,7 @@ jobs:
           npm ci
           npm run check
           npm test
-      - run: npx expo prebuild --platform ios --clean --no-install
+      - run: npx expo prebuild --platform ios --clean --no-install --template expo-template-bare-minimum@56.0.38
       - run: pod install --project-directory=ios
       - name: Compile
         shell: bash
