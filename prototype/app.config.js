@@ -7,5 +7,5 @@ module.exports = {
   userInterfaceStyle: "dark",
   ios: { bundleIdentifier: tv ? "fr.cinechoix.prototype.tv" : "fr.cinechoix.prototype", supportsTablet: true },
   android: { package: tv ? "fr.cinechoix.prototype.tv" : "fr.cinechoix.prototype" },
-  plugins: [["@react-native-tvos/config-tv", { isTV: tv }]]
+  plugins: [["@react-native-tvos/config-tv", { isTV: tv }], "./with-streaming-queries"]
 };

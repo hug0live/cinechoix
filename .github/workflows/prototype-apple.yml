@@ -51,12 +51,26 @@ jobs:
           workspace=$(find ios -maxdepth 1 -name "*.xcworkspace" -print -quit)
           scheme=$(xcodebuild -list -workspace "$workspace" -json | jq -r ".workspace.schemes[] | select(startswith(\"Cin\"))" | head -n1)
           test -n "$scheme"
-          xcodebuild -workspace "$workspace" -scheme "$scheme" -configuration Debug \
+          xcodebuild -workspace "$workspace" -scheme "$scheme" -configuration Release \
             -destination "generic/platform=${{ matrix.destination }}" -derivedDataPath "$RUNNER_TEMP/cinechoix-build" \
             CODE_SIGNING_ALLOWED=NO build -quiet
           find "$RUNNER_TEMP/cinechoix-build/Build/Products" -maxdepth 2 -name "*.app" -print
       - uses: actions/upload-artifact@v4
         with:
           name: prototype-${{ matrix.name }}-simulator
-          path: ${{ runner.temp }}/cinechoix-build/Build/Products/Debug-*/*.app
+          path: ${{ runner.temp }}/cinechoix-build/Build/Products/Release-*/*.app
           if-no-files-found: error
+  kotlin-baseline:
+    name: KMP framework benchmark
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Compile one shared Kotlin rule for both Apple simulators
+        run: |
+          xcodebuild -version
+          ./gradlew -p prototype/kotlin-baseline linkDebugFrameworkIosSimulatorArm64 linkDebugFrameworkTvosSimulatorArm64

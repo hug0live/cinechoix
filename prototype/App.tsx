@@ -3,8 +3,8 @@ import * as ReactNative from "react-native";
 import {Image, Linking, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View} from "react-native";
 import {useEvent} from "expo";
 import {useVideoPlayer, VideoView} from "expo-video";
-import {startActivityAsync} from "expo-intent-launcher";
-import {details, driveProbe, Film, image, mergeQueue, readBackup, tmdb} from "./model";
+import {openApplication} from "expo-intent-launcher";
+import {details, driveDeviceCode, driveProbe, Film, image, mergeQueue, readBackup, tmdb} from "./model";
 
 const tv = Platform.isTV;
 const {useTVEventHandler}=ReactNative as typeof ReactNative & {
@@ -51,6 +51,7 @@ export default function App(){
   const [video,setVideo]=useState(false);
   const [message,setMessage]=useState("");
   const [json,setJson]=useState("");
+  const [googleClient,setGoogleClient]=useState("");
   const [driveToken,setDriveToken]=useState("");
   const [busy,setBusy]=useState(false);
   const candidates=useRef<Film[]>(demo.slice(6));
@@ -113,10 +114,7 @@ export default function App(){
   async function openStreaming(){
     try{
       if(Platform.OS==="android"){
-        await startActivityAsync("android.intent.action.MAIN",{
-          packageName:tv?"com.netflix.ninja":"com.netflix.mediaclient",
-          category:tv?"android.intent.category.LEANBACK_LAUNCHER":"android.intent.category.LAUNCHER"
-        });
+        openApplication(tv?"com.netflix.ninja":"com.netflix.mediaclient");
       }else{await Linking.openURL("https://www.netflix.com/browse");}
       setMessage("Ouverture de Netflix demandée.");
     }catch{
@@ -136,6 +134,9 @@ export default function App(){
 
   const backdrop=image(film.backdrop_path);
   const poster=image(film.poster_path,"w342");
+  const demoArtwork=!live && film.id===1?require("./assets/big-buck-bunny.jpg"):null;
+  const backdropSource=backdrop?{uri:backdrop}:demoArtwork;
+  const posterSource=poster?{uri:poster}:demoArtwork;
   const actions=<View style={[styles.actions,!tv && styles.mobileActions]}>
     <Action label={tv?"←  Déjà vu":"Déjà vu"} onPress={next}/>
     {tv && <Action label="↑  Réglages" onPress={()=>setSettings(true)}/>}
@@ -151,15 +152,16 @@ export default function App(){
     <Text style={styles.meta}>{film.release_date?.slice(0,4)}{film.runtime? `  ·  ${film.runtime} min`:""}</Text>
     <View style={styles.rating}><Text style={styles.ratingText}>{film.vote_average?.toFixed(1).replace(".",",")}</Text></View>
     <Text style={[styles.overview,!tv && styles.mobileOverview]} numberOfLines={tv?7:undefined}>{film.overview}</Text>
+    {demoArtwork && <Text style={styles.meta}>© 2008 Blender Foundation · CC BY 3.0</Text>}
     <Text style={styles.meta} accessibilityLiveRegion="polite">{queue.length-1} fiche(s) d’avance{message? ` · ${message}`:""}</Text>
   </View>;
   return <View style={[styles.screen,!tv && styles.mobileScreen]}>
-    {backdrop && <Image source={{uri:backdrop}} style={StyleSheet.absoluteFill} resizeMode="cover"/>}
-    {backdrop && <View style={[StyleSheet.absoluteFill,styles.scrim]}/>}
+    {backdropSource && <Image source={backdropSource} style={StyleSheet.absoluteFill} resizeMode="cover"/>}
+    {backdropSource && <View style={[StyleSheet.absoluteFill,styles.scrim]}/>}
     <View style={styles.header}><Text style={styles.brand}>▹  CINÉCHOIX</Text>
       {tv?<Text style={styles.profile}>Famille  ●</Text>:<Action label="Réglages" onPress={()=>setSettings(true)}/>}</View>
-    {tv?<View style={styles.card}>{info}{poster && <Image source={{uri:poster}} style={styles.poster}/>}</View>:
-      <ScrollView contentContainerStyle={styles.mobileCard}>{poster && <Image source={{uri:poster}} style={styles.mobilePoster}/>}
+    {tv?<View style={styles.card}>{info}{posterSource && <Image source={posterSource} style={styles.poster}/>}</View>:
+      <ScrollView contentContainerStyle={styles.mobileCard}>{posterSource && <Image source={posterSource} style={styles.mobilePoster}/>}
         {info}{actions}</ScrollView>}
     {tv && actions}
     {video && <Trailer close={()=>setVideo(false)}/>}
@@ -176,6 +178,11 @@ export default function App(){
           try{const b=readBackup(json);setMessage(`Sauvegarde v1 · ${b.region} · ${b.films} films · ${b.platforms} plateformes`);}
           catch(e){setMessage(String(e));}
         }}/>
+        <TextInput value={googleClient} onChangeText={setGoogleClient} autoCapitalize="none"
+          accessibilityLabel="Client OAuth TV" placeholder="ID client Google OAuth TV" placeholderTextColor="#aebacb" style={styles.input}/>
+        <Action label="Tester le code Google pour TV" onPress={()=>
+          void driveDeviceCode(googleClient.trim()).then(code=>setMessage(`Google · ${code.url} · ${code.userCode}`))
+            .catch(e=>setMessage(String(e)))}/>
         <TextInput value={driveToken} onChangeText={setDriveToken} secureTextEntry autoCapitalize="none"
           accessibilityLabel="Jeton d’accès Drive temporaire" placeholder="Jeton d’accès Drive temporaire" placeholderTextColor="#aebacb" style={styles.input}/>
         <Action label="Tester la lecture de Google Drive" onPress={()=>{
