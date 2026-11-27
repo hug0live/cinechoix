@@ -1,7 +1,8 @@
 import {useEffect, useRef, useState} from "react";
 import * as ReactNative from "react-native";
-import {Image, Linking, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View} from "react-native";
+import {Linking, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View} from "react-native";
 import {useEvent} from "expo";
+import {Image} from "expo-image";
 import {useVideoPlayer, VideoView} from "expo-video";
 import {openApplication} from "expo-intent-launcher";
 import {details, driveDeviceCode, driveProbe, Film, image, mergeQueue, readBackup, tmdb} from "./model";
@@ -26,7 +27,7 @@ function Action({label, onPress, primary=false, preferred=false}: {
   const [focused,setFocused] = useState(false);
   return <Pressable accessibilityRole="button" accessibilityLabel={label} hasTVPreferredFocus={preferred}
     onFocus={()=>setFocused(true)} onBlur={()=>setFocused(false)} onPress={onPress}
-    style={({pressed})=>[styles.button,primary && styles.primary,focused && styles.focus,pressed && styles.pressed]}>
+    style={({pressed})=>[styles.button,primary && styles.primary,focused && styles.focus,focused && primary && styles.primaryFocus,pressed && styles.pressed]}>
     <Text style={[styles.buttonText,primary && styles.darkText]}>{label}</Text>
   </Pressable>;
 }
@@ -156,12 +157,12 @@ export default function App(){
     <Text style={styles.meta} accessibilityLiveRegion="polite">{queue.length-1} fiche(s) d’avance{message? ` · ${message}`:""}</Text>
   </View>;
   return <View style={[styles.screen,!tv && styles.mobileScreen]}>
-    {backdropSource && <Image source={backdropSource} style={StyleSheet.absoluteFill} resizeMode="cover"/>}
+    {backdropSource && <Image source={backdropSource} style={StyleSheet.absoluteFill} contentFit="cover"/>}
     {backdropSource && <View style={[StyleSheet.absoluteFill,styles.scrim]}/>}
     <View style={styles.header}><Text style={styles.brand}>▹  CINÉCHOIX</Text>
       {tv?<Text style={styles.profile}>Famille  ●</Text>:<Action label="Réglages" onPress={()=>setSettings(true)}/>}</View>
-    {tv?<View style={styles.card}>{info}{posterSource && <Image source={posterSource} style={styles.poster}/>}</View>:
-      <ScrollView contentContainerStyle={styles.mobileCard}>{posterSource && <Image source={posterSource} style={styles.mobilePoster}/>}
+    {tv?<View style={styles.card}>{info}{posterSource && <Image source={posterSource} style={styles.poster} contentFit="contain"/>}</View>:
+      <ScrollView contentContainerStyle={styles.mobileCard}>{posterSource && <Image source={posterSource} style={styles.mobilePoster} contentFit="contain"/>}
         {info}{actions}</ScrollView>}
     {tv && actions}
     {video && <Trailer close={()=>setVideo(false)}/>}
@@ -212,9 +213,9 @@ const styles=StyleSheet.create({
   overview:{color:"#fff4eb",fontSize:22,lineHeight:29},
   mobileTitle:{fontSize:32},
   mobileOverview:{fontSize:17,lineHeight:24},
-  poster:{width:"24%",height:"95%",resizeMode:"contain",borderRadius:8},
+  poster:{width:"24%",height:"95%",borderRadius:8},
   mobileCard:{gap:18,paddingBottom:18},
-  mobilePoster:{width:"100%",height:250,resizeMode:"contain"},
+  mobilePoster:{width:"100%",height:250},
   actions:{flexDirection:"row",justifyContent:"space-between",alignItems:"center",gap:6,padding:5,
     backgroundColor:"#172234",borderRadius:18,borderColor:"#54627b",borderWidth:1},
   mobileActions:{flexWrap:"wrap",justifyContent:"flex-start"},
@@ -222,6 +223,7 @@ const styles=StyleSheet.create({
   buttonText:{fontWeight:"600",fontSize:15,color:"#fff4eb"},
   primary:{backgroundColor:accent},
   darkText:{color:"#101725"},
+  primaryFocus:{backgroundColor:accent,borderColor:"#fff4eb"},
   focus:{borderColor:accent,backgroundColor:"#33435d"},
   pressed:{opacity:.65},
   input:{color:"#fff4eb",backgroundColor:"#202d42",fontSize:17,padding:12,borderRadius:10},

@@ -10,6 +10,7 @@
   "dependencies": {
     "@react-native-tvos/config-tv": "0.1.7",
     "expo": "56.0.24",
+    "expo-image": "56.0.13",
     "expo-intent-launcher": "56.0.4",
     "expo-video": "56.1.4",
     "react": "19.2.3",
