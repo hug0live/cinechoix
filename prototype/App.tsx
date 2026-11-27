@@ -40,8 +40,8 @@ function Trailer({close,prepared}: {close:()=>void;prepared?:VideoPlayer}) {
   const player=prepared??coldPlayer;
   useEffect(()=>{
     player.currentTime=0;player.play();
-    return ()=>player.pause();
-  },[player]);
+    if(prepared)return ()=>{try{prepared.pause();}catch{ /* Native player may already be released during shutdown. */ }};
+  },[player,prepared]);
   const {status,error}=useEvent(player,"statusChange",{status:player.status});
   const {isPlaying}=useEvent(player,"playingChange",{isPlaying:player.playing});
   return <Modal visible onRequestClose={close}>
