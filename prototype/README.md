@@ -5,6 +5,9 @@ l’application Android existante. La même fiche TypeScript est utilisée sur l
 quatre cibles. La disposition, le focus et quelques intégrations dépendent de
 `Platform.isTV` et `Platform.OS`.
 
+Les APK ARM, le protocole et les résultats les plus récents figurent dans le
+[rapport de phase 2](PHASE2.md). Le bilan ci-dessous décrit la phase 1.
+
 ## Reproduire
 
 Depuis ce dossier, utiliser Node 24, JDK 17 et un SDK Android 36. Générer chaque
