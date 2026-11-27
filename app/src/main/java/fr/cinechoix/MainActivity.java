@@ -30,13 +30,27 @@ public final class MainActivity extends Activity {
     private static final int SAVE_BACKUP=701,OPEN_BACKUP=702;
     private static final int BG=0xff101725, PANEL=0xff1b2638, GOLD=0xffefcb85, WHITE=0xfff4f1eb, MUTED=0xffafbbcc;
     private static final String TRAILER_ACTION="▶  Bande-annonce";
+    private static final android.text.method.ReplacementTransformationMethod PIN_MASK=new android.text.method.ReplacementTransformationMethod(){
+        @Override protected char[] getOriginal(){return "0123456789".toCharArray();}
+        @Override protected char[] getReplacement(){return "••••••••••".toCharArray();}
+    };
+    private static final int PRELOAD_COUNT=5;
     private final ExecutorService worker=Executors.newSingleThreadExecutor();
+    private final ExecutorService refillWorker=Executors.newSingleThreadExecutor();
+    private final android.util.LruCache<String,byte[]> artworkCache=new android.util.LruCache<String,byte[]>(24*1024*1024){
+        @Override protected int sizeOf(String key,byte[] data){return data.length;}
+    };
+    private Catalogue refillCatalogue;
+    private Future<?> refillJob;
+    private boolean waitingForMovie, suggestionsExhausted;
+    private int historyRevision;
     private final RemoteKeys keys=new RemoteKeys();
     private final Deque<Movie> ready=new ArrayDeque<>();
     private final Set<Integer> shown=new HashSet<>();
     private Prefs prefs;private Catalogue catalogue;private Suggestions suggestions;
     private Profiles profiles;private Profiles.Profile profile;private boolean profileChosen,chooserVisible;private String pendingFileProfile;
     private GoogleDrive drive;private GoogleSession googleSession;private AlertDialog googleLogin;
+    private boolean restoreAfterGoogleLogin;
     private final android.os.Handler googleHandler=new android.os.Handler(android.os.Looper.getMainLooper());
     private Movie current;private Future<?> job;private int generation;private boolean busy,stopped;private final LinkedHashMap<Integer,Movie> undecidedMovies=new LinkedHashMap<>();
     private AlertDialog dialog;
@@ -45,11 +59,13 @@ public final class MainActivity extends Activity {
     private RatingGauge ratingGauge;
     private LinearLayout playbackBar;
     private TextView playbackTitle,trailerAction;
+    private LinearLayout sharedCredit;
+    private TextView sharedAvatar,sharedLabel;
     private ImageView poster,filmPoster;private Bitmap bitmap,filmPosterBitmap;
     private static final int[] PROFILE_COLORS={0xff3976a8,0xff9b5c9c,0xff327d70,0xffb87438,0xff5673a8};
     private final List<ImageView> castImages=new ArrayList<>();
     private Trailer trailer;
-    private FrameLayout screen,media;private View artworkScrim,playButton;private int trailerWidth;
+    private FrameLayout screen,media;private View artworkScrim;private TextView playButton;private int trailerWidth;
 
     static boolean usesPhoneLayout(int uiModeType,boolean hasLeanback){return uiModeType!=Configuration.UI_MODE_TYPE_TELEVISION && !hasLeanback;}
     static int phoneMediaWidth(int screenWidth,int horizontalPadding){return Math.round(Math.max(0,screenWidth-horizontalPadding)*.62f);}
@@ -70,9 +86,11 @@ public final class MainActivity extends Activity {
         }
         pendingFileProfile=saved==null?null:saved.getString("pendingFileProfile");
         Profiles.Profile restored=saved==null?null:profiles.find(saved.getString("profileId"));
-        if(restored!=null && saved.getBoolean("profileChosen"))useProfile(restored,saved);
+        if(restored!=null && saved.getBoolean("profileChosen")
+            && (!profiles.hasPin(restored) || restored.id.equals(getLastNonConfigurationInstance())))useProfile(restored,saved);
         else profilePicker(true);
     }
+    @Override public Object onRetainNonConfigurationInstance(){return profile!=null && !chooserVisible?profile.id:null;}
     @Override public void onConfigurationChanged(Configuration next){super.onConfigurationChanged(next);if(phoneLayout())recreate();}
     private void useProfile(Profiles.Profile selected,Bundle saved){
         try{
@@ -100,11 +118,17 @@ public final class MainActivity extends Activity {
         if(prefs.token().isEmpty())setStatus("Bienvenue. Appuyez sur "+settingsCue()+" pour configurer votre accès gratuit au catalogue.");
         else if(prefs.filters().providers.isEmpty())showPlatformPrompt();
         else next();
+        if(saved==null && prefs.token().isEmpty())show(new AlertDialog.Builder(this)
+            .setTitle("Retrouver vos réglages")
+            .setMessage("Vous pouvez restaurer une sauvegarde Google Drive pour le profil « "+profile.name+" ».")
+            .setPositiveButton("Restaurer depuis Drive",(d,w)->{if(googleSession.connected())listDrive();else connectGoogle(true);})
+            .setNegativeButton("Continuer sans restaurer",null));
     }
     private void profilePicker(boolean startup){
         cancelSummaryScroll();
         chooserVisible=true;
-        if(trailer!=null)trailer.clear();actions.setVisibility(View.GONE);root.setBackgroundColor(BG);root.removeAllViews();root.setFocusable(false);root.setFocusableInTouchMode(false);root.setPadding(dp(72),dp(40),dp(72),dp(32));
+        if(trailer!=null){trailer.clear();trailer.keepPreloaded(Collections.emptyList(),null);}
+        actions.setVisibility(View.GONE);root.setBackgroundColor(BG);root.removeAllViews();root.setFocusable(false);root.setFocusableInTouchMode(false);root.setPadding(dp(72),dp(40),dp(72),dp(32));
         LinearLayout page=new LinearLayout(this);page.setOrientation(LinearLayout.VERTICAL);page.setGravity(Gravity.CENTER_VERTICAL);root.addView(page,new LinearLayout.LayoutParams(-1,-1));
         TextView brand=text("CINÉCHOIX",18,GOLD);brand.setLetterSpacing(.16f);page.addView(brand);
         TextView heading=text(profileGreeting(),36,WHITE);heading.setTypeface(null,Typeface.BOLD);heading.setPadding(0,dp(10),0,dp(6));page.addView(heading);
@@ -115,12 +139,63 @@ public final class MainActivity extends Activity {
             Profiles.Profile item=entries.get(i);LinearLayout card=new LinearLayout(this);card.setOrientation(LinearLayout.VERTICAL);card.setGravity(Gravity.CENTER);card.setPadding(dp(20),dp(20),dp(20),dp(16));card.setBackground(surface(PANEL,16));card.setFocusable(true);card.setClickable(true);
             LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(dp(174),dp(214));cp.setMargins(dp(10),0,dp(10),0);cards.addView(card,cp);
             TextView avatar=text(initials(item.name),38,WHITE);avatar.setTypeface(null,Typeface.BOLD);avatar.setGravity(Gravity.CENTER);avatar.setBackground(profileAvatarBackground(i));LinearLayout.LayoutParams ap=new LinearLayout.LayoutParams(dp(116),dp(116));ap.bottomMargin=dp(14);card.addView(avatar,ap);
-            TextView name=text(item.name,18,WHITE);name.setGravity(Gravity.CENTER);name.setSingleLine();name.setEllipsize(android.text.TextUtils.TruncateAt.END);card.addView(name,new LinearLayout.LayoutParams(-1,-2));
-            card.setOnClickListener(v->{useProfile(item,null);});card.setOnFocusChangeListener((v,focus)->card.setBackground(surface(focus?0xff33445d:PANEL,16)));
+            boolean locked=profiles.hasPin(item);
+            TextView name=text(locked?"🔒 "+item.name:item.name,18,WHITE);name.setGravity(Gravity.CENTER);name.setSingleLine();name.setEllipsize(android.text.TextUtils.TruncateAt.END);card.addView(name,new LinearLayout.LayoutParams(-1,-2));
+            card.setOnClickListener(v->{
+                if(locked)askProfilePin(item,()->useProfile(item,null));
+                else useProfile(item,null);
+            });card.setOnFocusChangeListener((v,focus)->card.setBackground(surface(focus?0xff33445d:PANEL,16)));
         }
         TextView add=text("＋",40,MUTED);add.setGravity(Gravity.CENTER);add.setBackground(surface(PANEL,100));add.setFocusable(true);add.setContentDescription("Créer un profil");LinearLayout.LayoutParams addp=new LinearLayout.LayoutParams(dp(92),dp(92));addp.setMargins(dp(20),0,0,0);cards.addView(add,addp);
         add.setOnClickListener(v->createProfile(startup));add.setOnFocusChangeListener((v,focus)->add.setBackground(surface(focus?0xff33445d:PANEL,100)));
         if(entries.isEmpty())add.requestFocus();else cards.getChildAt(0).requestFocus();
+    }
+    private EditText pinField(LinearLayout form,String label){
+        EditText pin=field(form,label,"",InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_VARIATION_PASSWORD);
+        pin.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(4)});
+        pin.setTransformationMethod(PIN_MASK);
+        return pin;
+    }
+    private void askProfilePin(Profiles.Profile target,Runnable verified){
+        LinearLayout content=form();EditText pin=pinField(content,"Code PIN à 4 chiffres");
+        AlertDialog d=show(new AlertDialog.Builder(this).setTitle("Déverrouiller — "+target.name).setView(content)
+            .setPositiveButton("Valider",null).setNegativeButton("Annuler",null));
+        d.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+            try{
+                if(!profiles.verifyPin(target,pin.getText().toString())){pin.setError("Code PIN incorrect.");return;}
+                d.dismiss();verified.run();
+            }catch(IOException e){pin.setError(e.getMessage());}
+        });
+        submitPinOnDone(pin,d);
+    }
+    private void profilePinSettings(Profiles.Profile target){
+        LinearLayout content=form();
+        EditText pin=pinField(content,"Nouveau code PIN"),confirmation=pinField(content,"Confirmer le code PIN");
+        AlertDialog.Builder builder=new AlertDialog.Builder(this).setTitle("Code PIN — "+target.name).setView(content)
+            .setPositiveButton("Enregistrer",null).setNegativeButton("Annuler",null);
+        if(profiles.hasPin(target))builder.setNeutralButton("Supprimer",null);
+        AlertDialog d=show(builder);d.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+            String value=pin.getText().toString();
+            if(!Profiles.validPin(value)){pin.setError("Saisissez 4 chiffres.");return;}
+            if(!value.contentEquals(confirmation.getText())){confirmation.setError("Les codes PIN doivent être identiques.");return;}
+            saveProfilePin(target,value,d);
+        });
+        Button remove=d.getButton(AlertDialog.BUTTON_NEUTRAL);
+        if(remove!=null)remove.setOnClickListener(v->saveProfilePin(target,"",d));
+        submitPinOnDone(confirmation,d);
+    }
+    private void submitPinOnDone(EditText input,AlertDialog dialog){
+        input.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
+        input.setOnEditorActionListener((v,action,event)->{
+            if(action!=android.view.inputmethod.EditorInfo.IME_ACTION_DONE)return false;
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick();return true;
+        });
+    }
+    private void saveProfilePin(Profiles.Profile target,String pin,AlertDialog d){
+        try{profiles.setPin(target,pin);d.dismiss();toast(pin.isEmpty()?"Code PIN supprimé":"Code PIN enregistré");}
+        catch(IOException e){toast(e.getMessage());}
     }
     private GradientDrawable profileAvatarBackground(int index){return surface(PROFILE_COLORS[index%PROFILE_COLORS.length],100);}
     private String initials(String name){String[] parts=name.trim().split("\\s+");return parts.length>1?(parts[0].substring(0,1)+parts[1].substring(0,1)).toUpperCase(Locale.ROOT):name.substring(0,1).toUpperCase(Locale.ROOT);}
@@ -246,6 +321,13 @@ public final class MainActivity extends Activity {
         int align=phone?Gravity.CENTER_HORIZONTAL:Gravity.START;
         title=text("Quel film ce soir ?",phone?27:shortTv?36:50,WHITE);title.setTypeface(null,Typeface.BOLD);title.setGravity(align);title.setMaxLines(2);
         title.setAutoSizeTextTypeUniformWithConfiguration(compact?10:phone?11:18,phone?27:shortTv?36:50,1,android.util.TypedValue.COMPLEX_UNIT_SP);detail.addView(title,new LinearLayout.LayoutParams(-1,-2));
+        sharedCredit=new LinearLayout(this);sharedCredit.setGravity(align|Gravity.CENTER_VERTICAL);sharedCredit.setVisibility(View.GONE);
+        sharedAvatar=text("",12,WHITE);sharedAvatar.setGravity(Gravity.CENTER);sharedAvatar.setTypeface(null,Typeface.BOLD);
+        sharedAvatar.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        LinearLayout.LayoutParams sharedAvatarParams=new LinearLayout.LayoutParams(dp(24),dp(24));sharedAvatarParams.rightMargin=dp(6);
+        sharedCredit.addView(sharedAvatar,sharedAvatarParams);
+        sharedLabel=text("",compact?11:phone?12:15,GOLD);sharedLabel.setSingleLine();sharedLabel.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        sharedCredit.addView(sharedLabel,new LinearLayout.LayoutParams(-2,-2));detail.addView(sharedCredit,new LinearLayout.LayoutParams(-1,-2));
         director=text("",compact?11:phone?12:15,MUTED);director.setGravity(align);director.setMaxLines(2);director.setEllipsize(android.text.TextUtils.TruncateAt.END);director.setVisibility(View.GONE);detail.addView(director,new LinearLayout.LayoutParams(-1,-2));
         meta=text("",compact?12:phone?14:16,MUTED);meta.setGravity(align);meta.setMaxLines(2);meta.setEllipsize(android.text.TextUtils.TruncateAt.END);meta.setPadding(0,dp(compact?2:5),0,dp(compact?4:8));detail.addView(meta,new LinearLayout.LayoutParams(-1,-2));
         platforms=new LinearLayout(this);platforms.setGravity(Gravity.CENTER_VERTICAL);
@@ -274,7 +356,7 @@ public final class MainActivity extends Activity {
             media.addView(column,new FrameLayout.LayoutParams(-2,-1,Gravity.END|Gravity.BOTTOM));
         }
 
-        trailer=new Trailer(this,this::trailerLayout,this::showTrailerStatus);
+        trailer=new Trailer(this,this::trailerLayout,this::showTrailerStatus,movie->{if(movie==current)updateTrailerAction();});
         screen.addView(trailer,new FrameLayout.LayoutParams(-1,-1));
         trailerStatus=text("",phone?11:13,WHITE);trailerStatus.setGravity(Gravity.CENTER);trailerStatus.setPadding(dp(10),dp(6),dp(10),dp(6));trailerStatus.setBackground(surface(0xdd101725,18));trailerStatus.setVisibility(View.GONE);
         FrameLayout.LayoutParams trailerStatusParams=new FrameLayout.LayoutParams(-2,-2,Gravity.END|Gravity.BOTTOM);trailerStatusParams.setMargins(dp(10),0,dp(phone?14:40),dp(phone?14:62));screen.addView(trailerStatus,trailerStatusParams);
@@ -338,7 +420,19 @@ public final class MainActivity extends Activity {
         watchAction.setTextColor(watchAvailable?(playing?WHITE:BG):MUTED);
         watchAction.setBackground(playing?null:surface(watchAvailable?GOLD:0xff263349,17));
     }
-    private void playTrailer(){if(current!=null && !chooserVisible && dialog==null)trailer.load(current);}
+    private void playTrailer(){if(current!=null && !current.trailerUnavailable() && !chooserVisible && dialog==null)trailer.load(current);}
+    private void updateTrailerAction(){
+        boolean unavailable=current!=null && current.trailerUnavailable();
+        for(TextView button:new TextView[]{trailerAction,playButton}){
+            if(button==null)continue;
+            int flags=button.getPaintFlags();
+            int strike=android.graphics.Paint.STRIKE_THRU_TEXT_FLAG;
+            button.setPaintFlags(unavailable?flags|strike:flags&~strike);
+            button.setEnabled(current!=null && !unavailable);
+            button.setAlpha(unavailable?.5f:1f);
+            button.setContentDescription(unavailable?"Bande-annonce indisponible":button==playButton?"Lancer la bande-annonce":null);
+        }
+    }
     @Override public void onBackPressed(){if(trailer.hasRequest())trailer.clear();else super.onBackPressed();}
     private void showTrailerStatus(String value){trailerStatus.setText(value);trailerStatus.setVisibility(value.isEmpty()?View.GONE:View.VISIBLE);}
     private void cancelSummaryScroll(){
@@ -383,19 +477,34 @@ public final class MainActivity extends Activity {
     private <T> void run(String message,Task<T> task,Result<T> result){
         cancelJob();int ticket=generation;Catalogue api=catalogue;busy=true;setStatus(message);
         job=worker.submit(()->{
-            try{T value=task.run(api);runOnUiThread(()->{if(ticket!=generation || stopped)return;busy=false;setStatus("");result.accept(value);});}
+            try{T value=task.run(api);runOnUiThread(()->{if(ticket!=generation || stopped)return;busy=false;setStatus("");result.accept(value);prefill();});}
             catch(Exception e){runOnUiThread(()->{
                 if(ticket!=generation || stopped)return;busy=false;
+                prefill();
                 setStatus(e instanceof IOException?e.getMessage():"Impossible de charger le catalogue. Réessayez.");
                 if(dialog==null)root.requestFocus();
             });}
         });
     }
-    private void resetEngine(){ready.clear();suggestions=new Suggestions(catalogue,prefs.history);}
+    private void resetEngine(){
+        stopRefill();ready.clear();waitingForMovie=false;suggestionsExhausted=false;
+        refillCatalogue=new Catalogue(prefs.token());suggestions=new Suggestions(refillCatalogue,prefs.history,profiles.sharedWith(profile));
+    }
+    private void stopRefill(){
+        if(refillJob!=null){refillJob.cancel(true);refillJob=null;}
+        if(refillCatalogue!=null)refillCatalogue.cancel();
+        trailer.keepPreloaded(Collections.emptyList(),null);
+    }
     private void updateSuggestions(){
-        suggestions.update(prefs.history);List<Movie> sorted=new ArrayList<>(ready);
-        Set<Integer> excluded=prefs.history.excluded();excluded.addAll(prefs.history.liked().keySet());sorted.removeIf(m->excluded.contains(m.id));
-        sorted.sort(suggestions.ranking());ready.clear();ready.addAll(sorted);
+        History history=new History();history.entries.putAll(prefs.history.entries);
+        Suggestions engine=suggestions;refillWorker.execute(()->engine.update(history));
+        historyRevision++;suggestionsExhausted=false;sortReady();prefill();
+    }
+    private void sortReady(){
+        Set<Integer> hidden=prefs.history.excluded();hidden.addAll(prefs.history.liked().keySet());
+        ready.removeIf(m->hidden.contains(m.id));
+        List<Movie> sorted=new ArrayList<>(ready);
+        sorted.sort(new Suggestions(null,prefs.history).ranking());ready.clear();ready.addAll(sorted);
     }
     private void restart(){
         cancelJob();trailer.clear();current=null;shown.clear();resetEngine();
@@ -405,7 +514,15 @@ public final class MainActivity extends Activity {
     private String settingsCue(){return phoneLayout()?"↑  ⚙":"↑";}
     private void showTitle(String value,String directors){
         title.setText(value);
+        Profiles.Profile sender=current==null?null:profiles.find(current.sharedBy);
+        sharedCredit.setVisibility(sender==null?View.GONE:View.VISIBLE);
+        if(sender!=null){
+            sharedAvatar.setText(initials(sender.name));
+            sharedAvatar.setBackground(profileAvatarBackground(profiles.list().indexOf(sender)));
+            sharedLabel.setText("Aimé par "+sender.name);
+        }
         if(playButton!=null)playButton.setVisibility(current==null?View.GONE:View.VISIBLE);
+        updateTrailerAction();
         director.setText(directors.isEmpty()?"":"Réalisation : "+directors);
         director.setVisibility(directors.isEmpty()?View.GONE:View.VISIBLE);
     }
@@ -420,17 +537,58 @@ public final class MainActivity extends Activity {
         if(busy || !configured())return;
         trailer.clear();
         current=null;
-        if(!ready.isEmpty()){display(ready.remove());return;}
+        if(!ready.isEmpty()){waitingForMovie=false;display(ready.remove());prefill();return;}
+        waitingForMovie=true;
         showTitle("À la recherche de votre prochain film…","");showSummary("");platforms.removeAllViews();meta.setText("");ratingRow.setVisibility(View.GONE);clearCast();releasePoster();
+        prefill();
+    }
+    private void prefill(){
+        if(stopped || chooserVisible || prefs==null || prefs.token().isEmpty() || prefs.filters().providers.isEmpty())return;
+        trailer.keepPreloaded(ready,current);
+        if(refillJob!=null)return;
+        if(waitingForMovie && !ready.isEmpty() && (ready.peek().sharedBy!=null || !shown.isEmpty()) && dialog==null && !busy){
+            deliverPreloaded();return;
+        }
+        int count=PRELOAD_COUNT-ready.size();
+        if(count<=0 || suggestionsExhausted){deliverPreloaded();return;}
         Movie.Filters f=prefs.filters();Set<Integer> excluded=prefs.history.excluded();excluded.addAll(shown);Suggestions engine=suggestions;
-        run("",api->engine.next(f,excluded,LocalDate.now().toString()),movies->{
-            ready.addAll(movies);engine.acknowledge();
-            if(ready.isEmpty()){
-                showTitle("Pas encore de proposition","");
-                showSummary(engine.exhausted()?"Les résultats disponibles ont été parcourus. Modifiez vos critères ou vos plateformes avec "+settingsCue()+".":"Aucun film correspondant dans ce lot. Appuyez sur OK pour poursuivre la recherche, ou sur "+settingsCue()+" pour modifier les critères.");
-                setStatus(engine.exhausted()?"Recherche terminée pour cette sélection.":"La recherche peut continuer sans modifier vos critères.");
-            }else display(ready.remove());
+        int revision=historyRevision;Catalogue api=refillCatalogue;boolean showFilmPoster=filmPoster!=null;
+        refillJob=refillWorker.submit(()->{
+            try{
+                List<Movie> movies=engine.next(f,excluded,LocalDate.now().toString(),count);
+                for(Movie movie:movies){
+                    if(Thread.currentThread().isInterrupted())break;
+                    byte[] cover=artwork("backdrop",movie.backdrop,api::backdrop);
+                    if(showFilmPoster || cover.length==0)artwork("poster",movie.poster,api::poster);
+                    for(Movie.Actor actor:movie.cast)artwork("profile",actor.photo,api::profile);
+                }
+                engine.acknowledge();boolean exhausted=engine.exhausted();
+                runOnUiThread(()->{
+                    if(engine!=suggestions)return;
+                    refillJob=null;
+                    Set<Integer> hidden=prefs.history.excluded();hidden.addAll(prefs.history.liked().keySet());
+                    for(Movie movie:movies)if(!hidden.contains(movie.id) && !shown.contains(movie.id))ready.addLast(movie);
+                    if(waitingForMovie || revision!=historyRevision)sortReady();
+                    suggestionsExhausted=exhausted && revision==historyRevision;
+                    prefill();
+                });
+            }catch(IOException e){runOnUiThread(()->{
+                if(engine!=suggestions)return;
+                refillJob=null;
+                if(stopped || !waitingForMovie)return;
+                if(!ready.isEmpty()){display(ready.remove());trailer.keepPreloaded(ready,current);}
+                else{showTitle("Pas encore de proposition","");setStatus(e.getMessage());}
+                waitingForMovie=false;
+            });}
         });
+    }
+    private void deliverPreloaded(){
+        if(!waitingForMovie || dialog!=null || busy)return;
+        waitingForMovie=false;
+        if(!ready.isEmpty()){display(ready.remove());prefill();return;}
+        showTitle("Pas encore de proposition","");
+        showSummary("Les résultats disponibles ont été parcourus. Modifiez vos critères ou vos plateformes avec "+settingsCue()+".");
+        setStatus("Recherche terminée pour cette sélection.");
     }
     private Set<Platform.Service> selectedServices(){Set<Platform.Service> selected=EnumSet.noneOf(Platform.Service.class);for(int id:prefs.filters().providers){Platform.Service service=Platform.service(id);if(service!=null)selected.add(service);}return selected;}
     private void display(Movie m){
@@ -470,9 +628,9 @@ public final class MainActivity extends Activity {
     private void loadArtwork(Movie m){
         cancelJob();int ticket=generation;Catalogue api=catalogue;List<ImageView> targets=new ArrayList<>(castImages);boolean showFilmPoster=filmPoster!=null;
         job=worker.submit(()->{
-            Bitmap cover=null;if(!m.backdrop.isEmpty())try{cover=decodeImage(api.backdrop(m.backdrop),1920,1080);}catch(IOException ignored){}
+            Bitmap cover=decodeImage(artwork("backdrop",m.backdrop,api::backdrop),1920,1080);
             Bitmap portrait=null;
-            if((showFilmPoster || cover==null) && !m.poster.isEmpty())try{portrait=decodeImage(api.poster(m.poster),1024,2048);}catch(IOException ignored){}
+            if(showFilmPoster || cover==null)portrait=decodeImage(artwork("poster",m.poster,api::poster),1024,2048);
             Bitmap image=cover==null?portrait:cover,posterImage=portrait;
             if(image!=null){
                 root.post(()->{
@@ -486,11 +644,20 @@ public final class MainActivity extends Activity {
                 });
             }
             for(int i=0;i<m.cast.size() && i<targets.size();i++){
-                Bitmap photo=null;String path=m.cast.get(i).photo;if(!path.isEmpty())try{photo=decodeImage(api.profile(path),512,1024);}catch(IOException ignored){}
+                Bitmap photo=decodeImage(artwork("profile",m.cast.get(i).photo,api::profile),512,1024);
                 if(photo==null)continue;Bitmap actorImage=photo;ImageView target=targets.get(i);
                 root.post(()->{if(stopped || ticket!=generation || current!=m || target.getParent()==null){actorImage.recycle();return;}target.setImageBitmap(actorImage);});
             }
         });
+    }
+    private interface ArtworkDownload{byte[] get(String path)throws IOException;}
+    private byte[] artwork(String kind,String path,ArtworkDownload download){
+        if(path.isEmpty() || Thread.currentThread().isInterrupted())return new byte[0];
+        String key=kind+path;byte[] cached=artworkCache.get(key);
+        if(cached!=null)return cached;
+        try{
+            byte[] data=download.get(path);if(data.length>0)artworkCache.put(key,data);return data;
+        }catch(IOException ignored){return new byte[0];}
     }
     private Bitmap decodeImage(byte[] bytes,int maxWidth,int maxHeight){
         if(bytes.length==0)return null;BitmapFactory.Options options=new BitmapFactory.Options();options.inPreferredConfig=Bitmap.Config.RGB_565;options.inJustDecodeBounds=true;BitmapFactory.decodeByteArray(bytes,0,bytes.length,options);
@@ -529,7 +696,14 @@ public final class MainActivity extends Activity {
     private void seen(Movie movie,int answer){
         Boolean opinion=answer==2?null:answer==0;
         if(changeHistory(()->prefs.history.classify(movie,"seen",opinion))){
-            undecidedMovies.remove(movie.id);updateSuggestions();next();
+            undecidedMovies.remove(movie.id);updateSuggestions();
+            if(!Boolean.TRUE.equals(opinion) || profile.id.equals("default")){next();return;}
+            Profiles.Profile sender=profile;
+            show(new AlertDialog.Builder(this).setTitle("Proposer ce film aux autres profils ?")
+                .setMessage(movie.title)
+                .setPositiveButton("Proposer",(d,w)->{
+                    try{profiles.share(sender,movie.id);}catch(IOException e){toast(e.getMessage());}
+                }).setNegativeButton("Non merci",null),this::next);
         }
     }
     private void undecided(){if(current!=null){undecidedMovies.remove(current.id);undecidedMovies.put(current.id,current);next();}}
@@ -541,13 +715,13 @@ public final class MainActivity extends Activity {
         return show(builder,()->{});
     }
     private AlertDialog show(AlertDialog.Builder builder,Runnable cleanup){
-        trailer.pause();AlertDialog d=builder.create();dialog=d;d.setOnDismissListener(ignored->{cleanup.run();if(dialog==d){dialog=null;getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);root.requestFocus();if(!stopped)trailer.resume();}});d.show();return d;
+        trailer.pause();AlertDialog d=builder.create();dialog=d;d.setOnDismissListener(ignored->{cleanup.run();if(dialog==d){dialog=null;getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);root.requestFocus();if(!stopped){trailer.resume();prefill();}}});d.show();return d;
     }
     private void toast(String value){Toast.makeText(this,value,Toast.LENGTH_SHORT).show();}
     private void menu(){
         if(prefs==null)return;cancelJob();
         if(current==null)setStatus("OK poursuit la recherche après fermeture du menu.");
-        String[] labels={"Rechercher un film","Films indécis de cette session","J’aime ce film","Ajouter des films aimés","Mes plateformes","Mes critères","Pays du catalogue","Historique et films aimés","Annuler le dernier classement","Accès au catalogue et crédits","Sauvegarde et restauration","Changer de profil"};
+        String[] labels={"Rechercher un film","Films indécis de cette session","J’aime ce film","Ajouter des films aimés","Mes plateformes","Mes critères","Pays du catalogue","Historique et films aimés","Annuler le dernier classement","Accès au catalogue et crédits","Sauvegarde et restauration","Changer de profil","Code PIN du profil"};
         show(new AlertDialog.Builder(this).setTitle("Vos envies de cinéma").setItems(labels,(d,which)->{
             switch(which){
                 case 0:searchMovie();break;
@@ -564,6 +738,11 @@ public final class MainActivity extends Activity {
                 case 9:access();break;
                 case 10:backups();break;
                 case 11:profilePicker(false);break;
+                case 12:
+                    Profiles.Profile target=profile;
+                    if(profiles.hasPin(target))askProfilePin(target,()->profilePinSettings(target));
+                    else profilePinSettings(target);
+                    break;
                 default:break;
             }
         }).setNegativeButton("Retour au film",null));
@@ -582,13 +761,18 @@ public final class MainActivity extends Activity {
     }
     private void googleMenu(){
         boolean connected=googleSession.connected();
-        GoogleDrive account=drive;
         show(new AlertDialog.Builder(this).setTitle(connected?"Google Drive — connecté":"Google Drive")
             .setItems(connected?new String[]{"Sauvegarder sur Drive","Restaurer depuis Drive","Se déconnecter"}:new String[]{"Se connecter à Google"},(d,which)->{
-                if(!connected)run("Connexion à Google…",api->account.start(android.os.SystemClock.elapsedRealtime()),this::showGoogleCode);
+                if(!connected)connectGoogle(false);
                 else if(which==0)saveDrive();else if(which==1)listDrive();
                 else try{googleSession.clear();googleMenu();}catch(IOException e){toast(e.getMessage());}
             }).setNegativeButton("Retour",null));
+    }
+    private void connectGoogle(boolean restore){
+        GoogleDrive account=drive;
+        run("Connexion à Google…",api->account.start(android.os.SystemClock.elapsedRealtime()),code->{
+            restoreAfterGoogleLogin=restore;showGoogleCode(code);
+        });
     }
     private void showGoogleCode(GoogleDrive.Code code){
         LinearLayout content=form();content.setOrientation(LinearLayout.HORIZONTAL);content.setGravity(Gravity.CENTER_VERTICAL);
@@ -617,7 +801,7 @@ public final class MainActivity extends Activity {
         for(int y=0;y<size;y++)for(int x=0;x<size;x++)pixels[y*size+x]=matrix.get(x,y)?Color.BLACK:Color.WHITE;
         return Bitmap.createBitmap(pixels,size,size,Bitmap.Config.RGB_565);
     }
-    private void cancelGoogleLogin(){googleHandler.removeCallbacksAndMessages(null);googleLogin=null;cancelJob();}
+    private void cancelGoogleLogin(){googleHandler.removeCallbacksAndMessages(null);googleLogin=null;restoreAfterGoogleLogin=false;cancelJob();}
     private void pollGoogle(AlertDialog login,GoogleDrive.Code code){
         if(stopped || dialog!=login || googleLogin!=login)return;
         GoogleDrive account=drive;GoogleSession session=googleSession;
@@ -628,7 +812,11 @@ public final class MainActivity extends Activity {
                 googleLogin=null;login.dismiss();show(new AlertDialog.Builder(this).setTitle("Connexion Google interrompue").setMessage(error[0].getMessage()).setPositiveButton("Retour",(d,w)->googleMenu()));return;
             }
             if(token==null){googleHandler.postDelayed(()->pollGoogle(login,code),code.interval*1000L);return;}
-            try{session.save(token);googleLogin=null;login.dismiss();googleMenu();}
+            try{
+                session.save(token);googleLogin=null;login.dismiss();
+                boolean restore=restoreAfterGoogleLogin;restoreAfterGoogleLogin=false;
+                if(restore)listDrive();else googleMenu();
+            }
             catch(IOException e){googleLogin=null;login.dismiss();show(new AlertDialog.Builder(this).setTitle("Connexion non enregistrée").setMessage(e.getMessage()).setPositiveButton("Retour",null));}
         });
     }
@@ -640,7 +828,7 @@ public final class MainActivity extends Activity {
     private String backupName(){return "cinechoix-"+profile.name.replace('/','_').replace('\\','_')+"-"+java.time.LocalDateTime.now().format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd-HHmmss"))+".json";}
     private void saveDrive(){
         final String backup;
-        try{backup=Backup.encode(prefs.filters(),prefs.history);}catch(IOException e){toast(e.getMessage());return;}
+        try{backup=Backup.encodeDrive(prefs.filters(),prefs.history,prefs.token());}catch(IOException e){toast(e.getMessage());return;}
         String name=backupName();
         runDrive("Sauvegarde sur Google Drive…",(account,access)->account.save(access,backup,name),id->toast("Sauvegarde Google Drive enregistrée"));
     }
@@ -697,10 +885,15 @@ public final class MainActivity extends Activity {
     }
     private void confirmRestore(Backup backup){
         AlertDialog d=show(new AlertDialog.Builder(this).setTitle("Restaurer — "+profile.name+" ?")
-            .setMessage(backup.filters.providers.size()+" plateformes · "+backup.history.entries.size()+" films\nLes plateformes, critères et l’historique du profil « "+profile.name+" » seront remplacés.")
+            .setMessage(backup.filters.providers.size()+" plateformes · "+backup.history.entries.size()+" films\nLes plateformes, critères et l’historique du profil « "+profile.name+" » seront remplacés."
+                +(backup.tmdbToken==null?"":" Le jeton TMDB de la sauvegarde sera également restauré."))
             .setPositiveButton("Restaurer",null).setNegativeButton("Annuler",null));
         d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
-            try{prefs.restore(backup);d.dismiss();restart();toast("Sauvegarde restaurée");}
+            try{
+                prefs.restore(backup);
+                if(backup.tmdbToken!=null){cancelJob();catalogue=new Catalogue(prefs.token());}
+                d.dismiss();restart();toast("Sauvegarde restaurée");
+            }
             catch(IOException e){toast(e.getMessage());}
         });
         Button restore=d.getButton(AlertDialog.BUTTON_POSITIVE);restore.post(restore::requestFocusFromTouch);
@@ -717,7 +910,10 @@ public final class MainActivity extends Activity {
         d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
             String value=token.getText().toString().trim().replaceFirst("(?i)^Bearer +","");
             if(!value.isEmpty() && !value.matches("[A-Za-z0-9._-]+")){token.setError("Le jeton contient des caractères invalides");return;}
-            try{prefs.token(value);cancelJob();catalogue=new Catalogue(value);d.dismiss();restart();}catch(IOException e){token.setError(e.getMessage());}
+            try{
+                prefs.token(value);cancelJob();catalogue=new Catalogue(value);d.dismiss();restart();
+                if(!value.isEmpty() && googleSession.connected())saveDrive();
+            }catch(IOException e){token.setError(e.getMessage());}
         });
     }
     private void addCredits(LinearLayout layout){
@@ -874,7 +1070,7 @@ public final class MainActivity extends Activity {
         show(new AlertDialog.Builder(this).setTitle("Historique et films aimés").setItems(names,(d,i)->{
             History.Entry entry=entries.get(i);
             show(new AlertDialog.Builder(this).setTitle(entry.title).setItems(new String[]{"J’aime ce film","Retirer de l’historique et des favoris"},(s,w)->{
-                if(changeHistory(()->{if(w==0)prefs.history.like(entry.id,entry.title);else prefs.history.remove(entry.id);})){shown.remove(entry.id);resetEngine();toast("Historique mis à jour");}
+                if(changeHistory(()->{if(w==0)prefs.history.like(entry.id,entry.title);else prefs.history.remove(entry.id);})){shown.remove(entry.id);resetEngine();prefill();toast("Historique mis à jour");}
             }).setNegativeButton("Retour",null));
         }).setNegativeButton("Retour",null));
     }
@@ -971,11 +1167,11 @@ public final class MainActivity extends Activity {
     }
     @Override public void onWindowFocusChanged(boolean focus){super.onWindowFocusChanged(focus);if(!focus)keys.reset();}
     @Override protected void onSaveInstanceState(Bundle saved){
-        saved.putBoolean("profileChosen",profileChosen);if(profile!=null)saved.putString("profileId",profile.id);
+        saved.putBoolean("profileChosen",profileChosen && !chooserVisible);if(profile!=null)saved.putString("profileId",profile.id);
         saved.putString("pendingFileProfile",pendingFileProfile);
         if(current!=null){
             Movie m=current;Bundle b=new Bundle();b.putInt("id",m.id);b.putString("title",m.title);b.putString("release",m.release);b.putString("overview",m.overview);b.putString("poster",m.poster);b.putString("reason",m.reason);b.putInt("runtime",m.runtime);
-            b.putString("directors",m.directors);b.putString("backdrop",m.backdrop);
+            b.putString("directors",m.directors);b.putString("backdrop",m.backdrop);b.putString("sharedBy",m.sharedBy);
             b.putDouble("rating",m.rating);b.putInt("votes",m.votes);
             b.putString("trailer",m.trailer);b.putInt("trailerLanguage",m.trailerLanguage);b.putBoolean("youtubeSearched",m.youtubeSearched);
             b.putIntegerArrayList("genres",new ArrayList<>(m.genres));b.putStringArrayList("genreLabels",new ArrayList<>(m.genreLabels));
@@ -988,7 +1184,7 @@ public final class MainActivity extends Activity {
     private boolean restoreMovie(Bundle b){
         if(b==null || b.getInt("id")<=0)return false;
         Movie m=new Movie(b.getInt("id"),b.getString("title","Film"));m.release=b.getString("release","");m.overview=b.getString("overview","");m.poster=b.getString("poster","");m.reason=b.getString("reason","Selon vos critères");m.runtime=b.getInt("runtime");
-        m.directors=b.getString("directors","");m.backdrop=b.getString("backdrop","");
+        m.directors=b.getString("directors","");m.backdrop=b.getString("backdrop","");m.sharedBy=b.getString("sharedBy");
         m.rating=b.getDouble("rating");m.votes=b.getInt("votes");
         m.trailer=b.getString("trailer","");m.trailerLanguage=b.getInt("trailerLanguage");m.youtubeSearched=b.getBoolean("youtubeSearched");
         ArrayList<Integer> genres=b.getIntegerArrayList("genres"),ids=b.getIntegerArrayList("providerIds");ArrayList<String> names=b.getStringArrayList("providerNames"),labels=b.getStringArrayList("genreLabels"),actorNames=b.getStringArrayList("actorNames"),actorPhotos=b.getStringArrayList("actorPhotos");
@@ -998,8 +1194,8 @@ public final class MainActivity extends Activity {
         if(!m.matches(prefs.filters(),LocalDate.now().toString()) || prefs.history.excluded().contains(m.id))return false;
         display(m);return true;
     }
-    @Override protected void onStop(){super.onStop();stopped=true;cancelSummaryScroll();if(googleLogin!=null){googleLogin.dismiss();googleLogin=null;}googleHandler.removeCallbacksAndMessages(null);cancelJob();keys.reset();}
+    @Override protected void onStop(){super.onStop();stopped=true;cancelSummaryScroll();if(googleLogin!=null){googleLogin.dismiss();googleLogin=null;}googleHandler.removeCallbacksAndMessages(null);cancelJob();trailer.keepPreloaded(Collections.emptyList(),null);keys.reset();}
     @Override protected void onPause(){trailer.pause();super.onPause();}
-    @Override protected void onResume(){super.onResume();stopped=false;root.requestFocus();if(dialog==null){trailer.resume();if(current!=null && root.getVisibility()==View.VISIBLE)showSummary(current.overview.isEmpty()?"Résumé français non disponible.":current.overview);}}
-    @Override protected void onDestroy(){cancelSummaryScroll();cancelJob();worker.shutdownNow();trailer.close();releasePoster();super.onDestroy();}
+    @Override protected void onResume(){super.onResume();stopped=false;root.requestFocus();if(dialog==null){trailer.resume();if(current!=null && root.getVisibility()==View.VISIBLE)showSummary(current.overview.isEmpty()?"Résumé français non disponible.":current.overview);prefill();}}
+    @Override protected void onDestroy(){cancelSummaryScroll();cancelJob();suggestions=null;stopRefill();refillWorker.shutdownNow();worker.shutdownNow();trailer.close();releasePoster();super.onDestroy();}
 }

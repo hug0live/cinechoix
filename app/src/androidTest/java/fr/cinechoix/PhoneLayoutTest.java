@@ -14,6 +14,8 @@ public final class PhoneLayoutTest extends ActivityInstrumentationTestCase2<Main
         MainActivity.layoutOverride=true;super.setUp();getInstrumentation().getTargetContext().getSharedPreferences("profiles",0).edit().clear().commit();setActivityInitialTouchMode(false);activity=getActivity();
         getInstrumentation().runOnMainSync(()->{try{
             android.view.ViewGroup root=(android.view.ViewGroup)value(activity,"root"),page=(android.view.ViewGroup)root.getChildAt(0),cards=(android.view.ViewGroup)page.getChildAt(3);cards.getChildAt(0).performClick();
+            android.app.AlertDialog offer=(android.app.AlertDialog)value(activity,"dialog");
+            if(offer!=null)offer.getButton(android.app.AlertDialog.BUTTON_NEGATIVE).performClick();
             Prefs prefs=(Prefs)value(activity,"prefs");prefs.token("test-token");Movie.Filters filters=new Movie.Filters();filters.providers.add(8);filters.providers.add(337);prefs.filters(filters);
         }catch(Exception e){throw new RuntimeException(e);}});
     }

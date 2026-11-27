@@ -5,8 +5,13 @@ import android.content.SharedPreferences;
 import org.json.*;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.security.GeneralSecurityException;
+import java.security.MessageDigest;
+import java.security.SecureRandom;
 import java.text.Normalizer;
 import java.util.*;
+import javax.crypto.SecretKeyFactory;
+import javax.crypto.spec.PBEKeySpec;
 
 final class Profiles {
     static final class Profile {
@@ -41,6 +46,52 @@ final class Profiles {
     List<Profile> list(){return new ArrayList<>(profiles);}
     Profile find(String id){for(Profile p:profiles)if(p.id.equals(id))return p;return null;}
     Profile current(){Profile p=find(data.getString("active","default"));return p==null?find("default"):p;}
+    boolean hasPin(Profile profile){return data.contains("pin_"+profile.id);}
+    boolean verifyPin(Profile profile,String pin)throws IOException{
+        if(!validPin(pin))return false;
+        String stored=data.getString("pin_"+profile.id,"");
+        byte[] record;
+        try{record=Base64.getDecoder().decode(stored);}catch(IllegalArgumentException e){return false;}
+        return record.length==48 && MessageDigest.isEqual(Arrays.copyOfRange(record,16,48),pinHash(pin,Arrays.copyOf(record,16)));
+    }
+    void setPin(Profile profile,String pin)throws IOException{
+        if(!pin.isEmpty() && !validPin(pin))throw new IOException("Le code PIN doit contenir exactement 4 chiffres.");
+        String key="pin_"+profile.id,previous=data.getString(key,null),encoded=null;
+        if(!pin.isEmpty()){
+            byte[] salt=new byte[16];new SecureRandom().nextBytes(salt);
+            byte[] record=Arrays.copyOf(salt,48);
+            System.arraycopy(pinHash(pin,salt),0,record,16,32);
+            encoded=Base64.getEncoder().encodeToString(record);
+        }
+        if(!data.edit().putString(key,encoded).commit()){
+            data.edit().putString(key,previous).commit();throw new IOException("Impossible d’enregistrer le code PIN.");
+        }
+    }
+    static boolean validPin(String pin){return pin.matches("[0-9]{4}");}
+    private static byte[] pinHash(String pin,byte[] salt)throws IOException{
+        PBEKeySpec key=new PBEKeySpec(pin.toCharArray(),salt,120000,256);
+        try{return SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(key).getEncoded();}
+        catch(GeneralSecurityException e){throw new IOException("Impossible de vérifier le code PIN.",e);}
+        finally{key.clearPassword();}
+    }
+    void share(Profile sender,int movieId)throws IOException{
+        String key="shared_"+sender.id;
+        Set<String> previous=data.getStringSet(key,Collections.emptySet());
+        Set<String> movies=new HashSet<>(previous);
+        if(!movies.add(String.valueOf(movieId)))return;
+        if(!data.edit().putStringSet(key,movies).commit()){
+            data.edit().putStringSet(key,previous).commit();throw new IOException("Impossible de partager ce film.");
+        }
+    }
+    Map<Integer,String> sharedWith(Profile recipient){
+        Map<Integer,String> movies=new LinkedHashMap<>();
+        for(Profile sender:profiles){
+            if(sender.id.equals("default") || sender.id.equals(recipient.id))continue;
+            for(String id:data.getStringSet("shared_"+sender.id,Collections.emptySet()))
+                movies.putIfAbsent(Integer.parseInt(id),sender.id);
+        }
+        return movies;
+    }
     private void persist()throws JSONException{
         JSONArray stored=new JSONArray();for(Profile p:profiles)stored.put(new JSONObject().put("id",p.id).put("name",p.name));
         data.edit().putString("list",stored.toString()).apply();

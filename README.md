@@ -100,7 +100,7 @@ JustWatch pour les liens des films, et aux catalogues de replay concernés. YouT
 sert aux bandes-annonces. Google Drive est contacté pour la connexion, la sauvegarde
 ou la restauration. L’application ne comporte ni publicité ni télémétrie.
 
-Le jeton est envoyé dans l'en-tête Authorization, jamais en URL ni journalisé.
+Pour les appels TMDB, le jeton est envoyé dans l’en-tête Authorization.
 Le jeton est configuré sur l’appareil. L’écran de saisie protège les captures.
 Préférences, jeton et historique sont dans le stockage privé Android ; sauvegardes
 Android désactivées. Les titres recherchés et identifiants des films aimés servent
@@ -270,7 +270,7 @@ ne portent pas ce repère. Le texte reste lisible par les lecteurs d’écran.
 
 Dans **Réglages → Sauvegarde et restauration → Google Drive**, choisir **Se connecter à Google**. La TV affiche un grand QR code qui ouvre la page officielle Google avec le code prérempli. Le code et l’URL restent visibles pour une saisie manuelle. Après autorisation, **Sauvegarder sur Drive** crée une nouvelle sauvegarde et **Restaurer depuis Drive** liste les sauvegardes du compte. Le remplacement des données locales demande confirmation.
 
-Les sauvegardes manuelles sont stockées dans un dossier **CinéChoix** dans « Mon Drive ». L’autorisation `drive.file` limite l’accès aux fichiers créés ou utilisés avec l’application, sans accès général au Drive. Les fichiers exportés auparavant via le sélecteur Android restent indépendants ; ils peuvent être importés sur PC avant une nouvelle sauvegarde Google Drive. La déconnexion locale conserve ces sauvegardes. Le jeton d’accès au catalogue et les jetons Google sont exclus du JSON ; le refresh token Google est chiffré par AndroidKeyStore.
+Les sauvegardes sont stockées dans un dossier **CinéChoix** dans « Mon Drive ». L’autorisation `drive.file` limite l’accès aux fichiers créés ou utilisés avec l’application, sans accès général au Drive. Les fichiers exportés auparavant via le sélecteur Android restent indépendants ; ils peuvent être importés sur PC avant une nouvelle sauvegarde Google Drive. La déconnexion locale conserve ces sauvegardes. Les sauvegardes Drive incluent le jeton TMDB du profil, s’il est renseigné. Enregistrer ce jeton déclenche une sauvegarde si le profil est déjà connecté à Google Drive. Les exports via le sélecteur de fichiers excluent ce jeton. Les jetons de connexion Google restent hors des sauvegardes et le jeton de renouvellement est chiffré par AndroidKeyStore.
 
 Google Drive est facultatif. Pour l’activer dans une compilation, créez votre propre client OAuth **TVs and Limited Input devices** dans un projet avec l’API Google Drive et le périmètre `drive.file`. Conservez le JSON hors du projet et transmettez son chemin à Gradle avec `-PcinechoixGoogleOAuthFile=/chemin/prive/google-oauth.json`. Le build standard laisse Google Drive désactivé. Une compilation OAuth incorpore ces identifiants au binaire. Utilisez vos propres identifiants et réservez cette compilation à l’usage prévu.
 
@@ -313,11 +313,16 @@ et un film peu noté ou sans note reste éligible. Une note invalide est traité
 comme absente, sans bonus artificiel.
 
 Les candidats des pages de découverte et des favoris TMDB sont mélangés avant
-le choix du lot. Le classement utilise d’abord l’affinité locale avec les genres,
-puis la note TMDB pondérée par le nombre de votes (prior6,5 avec poids100),
-puis la date de sortie décroissante. Le classement porte sur les candidats
-chargés, pas sur l’intégralité des catalogues. Les limites de recherche restent
-deux pages et seize vérifications pour quatre propositions par lot.
+le choix du lot. Le classement donne la priorité à la note TMDB pondérée par
+le nombre de votes (valeur de départ de 6,5 avec un poids de 100), arrondie au
+demi-point. Au sein d’un même palier, l’affinité avec les genres départage les
+films, puis la note pondérée exacte et la date de sortie décroissante. Le
+classement porte sur les candidats chargés. CinéChoix prépare cinq fiches au
+départ et complète la file en arrière-plan à chaque proposition affichée.
+Il charge les visuels et met en mémoire tampon le début des bandes-annonces
+disponibles. La lecture se lance à la demande. Quand une bande-annonce est
+indisponible, son bouton est barré et désactivé, et les touches Lecture/Pause
+restent sans effet.
 
 Chaque film aimé apporte +3 à son ensemble de genres, un film vu mais pas aimé
 -3, et un refus -1. Le poids d’un film est partagé entre ses genres ; l’affinité
@@ -359,12 +364,20 @@ par profil, même sur un compte Google commun. Les anciennes sauvegardes sans
 étiquette appartiennent à Famille. Pour retrouver un profil sur un autre
 appareil, recréer le même nom puis connecter le même compte Google. Un nom
 normalisé identifie le profil dans les métadonnées privées Drive ; son identifiant
-local isole les préférences et l’alias AndroidKeyStore. Les sauvegardes restent
-manuelles, sans jeton Google ni jeton catalogue dans le JSON. Une restauration
-nomme sa cible et ne remplace que les plateformes, critères et l’historique du
-profil actif ; elle conserve sa connexion Google et son jeton catalogue.
+local isole les préférences et l’alias AndroidKeyStore. CinéChoix propose la
+restauration Drive à l’ouverture d’un profil sans jeton TMDB. Une restauration
+nomme sa cible et remplace les plateformes, critères et l’historique du profil actif.
+Elle restaure aussi le jeton TMDB si la sauvegarde Drive en contient un. Les
+anciennes sauvegardes et les imports depuis un fichier conservent le jeton local.
 
-Cette version permet de créer et choisir des profils ; renommage, suppression,
-protection par PIN et synchronisation automatique ne sont pas ajoutés. Les profils
-séparent les données dans l’application, sans constituer des comptes Android
-protégés par mot de passe.
+Dans **↑ → Code PIN du profil**, vous pouvez protéger le profil actif avec un
+code de quatre chiffres, masqués dès la saisie. CinéChoix le demande lors du choix du profil. Pour
+modifier ou supprimer le code, saisissez d’abord le PIN actuel. Le code est
+conservé sur l’appareil sous forme d’empreinte et ne figure pas dans les sauvegardes.
+
+Sur un profil personnel, après **Déjà vu → Oui**, vous pouvez proposer le film
+aux autres profils du même appareil, Famille comprise. Le film apparaît en
+priorité avec la mention **« Aimé par… »** et l’avatar du profil qui le partage.
+Il peut apparaître en dehors des critères habituels du destinataire. La fiche
+indique si le film est indisponible sur ses plateformes. Les films qu’il a
+déjà classés sont écartés.

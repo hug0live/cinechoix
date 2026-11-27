@@ -19,14 +19,51 @@ public class TvFlowTest extends ActivityInstrumentationTestCase2<MainActivity> {
             try{
                 android.view.ViewGroup root=(android.view.ViewGroup)value(activity,"root");
                 android.view.ViewGroup page=(android.view.ViewGroup)root.getChildAt(0),cards=(android.view.ViewGroup)page.getChildAt(3);cards.getChildAt(0).performClick();
+                AlertDialog offer=(AlertDialog)value(activity,"dialog");
+                if(offer!=null)offer.getButton(AlertDialog.BUTTON_NEGATIVE).performClick();
                 Prefs prefs=(Prefs)value(activity,"prefs");prefs.token("test-token");
                 Movie.Filters f=new Movie.Filters();f.providers.add(8);prefs.filters(f);
                 Deque<Movie> ready=queue(activity);ready.clear();ready.add(movie(2));ready.add(movie(3));
                 Method display=MainActivity.class.getDeclaredMethod("display",Movie.class);display.setAccessible(true);display.invoke(activity,movie(1));
             }catch(Exception e){throw new RuntimeException(e);}
         });
+        getInstrumentation().waitForIdleSync();
     }
     private Movie movie(int id){Movie m=new Movie(id,"Film de test "+id);m.release="2020-01-01";m.runtime=110;m.overview="Une fiche de test pour vérifier la navigation à la télécommande, sans compte ni appel au catalogue.";m.providers.add(new Movie.Provider(8,"Netflix"));if(id==1){m.rating=7.4;m.votes=1250;}return m;}
+    public void testKeepsFiveMoreFilmsReadyAfterAdvancing()throws Exception{
+        java.util.List<Movie> films=new java.util.ArrayList<>();
+        for(int id=11;id<=17;id++){Movie m=movie(id);m.trailerLanguage=3;films.add(m);}
+        Suggestions.Source source=new Suggestions.Source(){
+            public Suggestions.Page discover(int page,Movie.Filters f){return new Suggestions.Page(films,1);}
+            public Suggestions.Page recommendations(int seed,int page){throw new AssertionError();}
+            public Movie details(int id,Movie.Filters f){return films.get(id-11);}
+        };
+        getInstrumentation().runOnMainSync(()->{
+            try{
+                Method reset=MainActivity.class.getDeclaredMethod("resetEngine");reset.setAccessible(true);reset.invoke(activity);
+                Field engine=MainActivity.class.getDeclaredField("suggestions");engine.setAccessible(true);
+                engine.set(activity,new Suggestions(source,new History()));queue(activity).clear();
+                Method next=MainActivity.class.getDeclaredMethod("next");next.setAccessible(true);next.invoke(activity);
+            }catch(Exception e){throw new AssertionError(e);}
+        });
+        assertPreloadedRange(11,12,16);
+        press(KeyEvent.KEYCODE_DPAD_DOWN);
+        assertPreloadedRange(12,13,17);
+    }
+    private void assertPreloadedRange(int displayed,int first,int last)throws Exception{
+        long deadline=android.os.SystemClock.uptimeMillis()+5000;
+        java.util.List<Integer> ids=new java.util.ArrayList<>();
+        do{
+            getInstrumentation().runOnMainSync(()->{
+                try{ids.clear();for(Movie m:queue(activity))ids.add(m.id);}
+                catch(Exception e){throw new AssertionError(e);}
+            });
+            if(ids.size()==5)break;
+            android.os.SystemClock.sleep(50);
+        }while(android.os.SystemClock.uptimeMillis()<deadline);
+        assertEquals(java.util.Arrays.asList(first,first+1,first+2,first+3,last),ids);
+        assertRating(activity,"Film de test "+displayed);
+    }
     private void assertRating(Activity screen,String expected){
         java.util.ArrayList<android.view.View> matches=new java.util.ArrayList<>();
         getInstrumentation().runOnMainSync(()->screen.getWindow().getDecorView().findViewsWithText(matches,expected,android.view.View.FIND_VIEWS_WITH_TEXT));
@@ -61,6 +98,20 @@ public class TvFlowTest extends ActivityInstrumentationTestCase2<MainActivity> {
             assertEquals(android.view.View.VISIBLE,poster.getVisibility());
         }catch(Exception e){throw new RuntimeException(e);}});
         assertRating(activity,"Film de test 2");
+    }
+    public void testUnavailableTrailerIsStruckThroughAndPlayDoesNothing()throws Exception{
+        getInstrumentation().runOnMainSync(()->{try{
+            Movie m=movie(10);m.youtubeSearched=true;
+            Method display=MainActivity.class.getDeclaredMethod("display",Movie.class);display.setAccessible(true);display.invoke(activity,m);
+            android.widget.TextView button=(android.widget.TextView)value(activity,"trailerAction");
+            assertFalse(button.isEnabled());
+            assertTrue((button.getPaintFlags() & android.graphics.Paint.STRIKE_THRU_TEXT_FLAG)!=0);
+            activity.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN,KeyEvent.KEYCODE_MEDIA_PLAY));
+            activity.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_UP,KeyEvent.KEYCODE_MEDIA_PLAY));
+            assertFalse(((Trailer)value(activity,"trailer")).hasRequest());
+            display.invoke(activity,movie(11));assertTrue(button.isEnabled());
+            assertEquals(0,button.getPaintFlags() & android.graphics.Paint.STRIKE_THRU_TEXT_FLAG);
+        }catch(Exception e){throw new AssertionError(e);}});
     }
     public void testPlaybackFillsScreenAndBackRestoresFilm()throws Exception{
         getInstrumentation().runOnMainSync(()->{try{
@@ -402,7 +453,7 @@ public class TvFlowTest extends ActivityInstrumentationTestCase2<MainActivity> {
         while(android.os.SystemClock.uptimeMillis()<end && (boolean)value(activity,"busy"))android.os.SystemClock.sleep(50);
         getInstrumentation().waitForIdleSync();assertFalse((boolean)value(activity,"busy"));
     }
-    public void testGoogleDriveSaveAndRestoreUseTheConnectedAccountAndNeedConfirmation()throws Exception{
+    public void testSavingTmdbTokenBacksUpToConnectedDriveAndRestoreNeedsConfirmation()throws Exception{
         Backup sample=backup();String content=Backup.encode(sample.filters,sample.history);
         java.util.concurrent.atomic.AtomicReference<String> upload=new java.util.concurrent.atomic.AtomicReference<>();
         GoogleDrive fake=new GoogleDrive("client","secret",(url,method,type,body,bearer)->{
@@ -416,10 +467,10 @@ public class TvFlowTest extends ActivityInstrumentationTestCase2<MainActivity> {
         getInstrumentation().runOnMainSync(()->{try{
             Field field=MainActivity.class.getDeclaredField("drive");field.setAccessible(true);field.set(activity,fake);
             new GoogleSession(activity).save("private-refresh");
-            Method menu=MainActivity.class.getDeclaredMethod("googleMenu");menu.setAccessible(true);menu.invoke(activity);
-            ((AlertDialog)value(activity,"dialog")).getListView().performItemClick(null,0,0);
+            Method access=MainActivity.class.getDeclaredMethod("access");access.setAccessible(true);access.invoke(activity);
+            ((AlertDialog)value(activity,"dialog")).getButton(AlertDialog.BUTTON_POSITIVE).performClick();
         }catch(Exception e){throw new RuntimeException(e);}});
-        awaitBackupTask();assertNotNull(upload.get());assertTrue(upload.get().contains("\"app\":\"fr.cinechoix\""));assertFalse(upload.get().contains("test-token"));assertFalse(upload.get().contains("private-refresh"));
+        awaitBackupTask();assertNotNull(upload.get());assertTrue(upload.get().contains("\"app\":\"fr.cinechoix\""));assertTrue(upload.get().contains("\"tmdbToken\":\"test-token\""));assertFalse(upload.get().contains("private-refresh"));
         assertNull("Une sauvegarde réussie doit revenir au film",value(activity,"dialog"));
         getInstrumentation().runOnMainSync(()->{try{
             Method menu=MainActivity.class.getDeclaredMethod("googleMenu");menu.setAccessible(true);menu.invoke(activity);

@@ -25,13 +25,21 @@ final class Suggestions {
     private final Stream discovery=new Stream(0,"");
     private final Set<Integer> seen=new HashSet<>(),likedIds=new HashSet<>(),historyExcluded=new HashSet<>();
     private final Map<Integer,Double> tastes=new HashMap<>();
+    private final Map<Integer,String> shared;
     private final Deque<Candidate> pending=new ArrayDeque<>();
     // Keep a fetched batch until the screen accepts it; cancellation must not lose films.
     private final List<Movie> buffered=new ArrayList<>();
     void acknowledge(){buffered.clear();}
     private int cursor;private boolean preferRelated=true;
     Suggestions(Source source,History history){
-        this.source=source;update(history);
+        this(source,history,Collections.emptyMap());
+    }
+    Suggestions(Source source,History history,Map<Integer,String> shared){
+        this.source=source;this.shared=shared;update(history);
+        for(Map.Entry<Integer,String> entry:shared.entrySet()){
+            Movie movie=new Movie(entry.getKey(),"");movie.sharedBy=entry.getValue();
+            pending.add(new Candidate(movie,""));
+        }
     }
     void update(History history){
         Map<Integer,String> liked=history.liked();likedIds.clear();likedIds.addAll(liked.keySet());
@@ -51,7 +59,9 @@ final class Suggestions {
         return movie.genres.isEmpty()?0:score/movie.genres.size();
     }
     Comparator<Movie> ranking(){
-        return Comparator.comparingDouble(this::affinity).reversed()
+        return Comparator.comparing((Movie m)->m.sharedBy==null)
+            .thenComparing(Comparator.comparingLong((Movie m)->Math.round(m.score()*2)).reversed())
+            .thenComparing(Comparator.comparingDouble(this::affinity).reversed())
             .thenComparing(Comparator.comparingDouble(Movie::score).reversed())
             .thenComparing(m->m.release,Comparator.reverseOrder());
     }
@@ -71,10 +81,10 @@ final class Suggestions {
         else{s=discovery.done()?relatedStream():discovery;}
         preferRelated=!preferRelated;return s;
     }
-    List<Movie> next(Movie.Filters filters,Set<Integer> excluded,String today)throws IOException{
+    List<Movie> next(Movie.Filters filters,Set<Integer> excluded,String today,int count)throws IOException{
         if(!buffered.isEmpty())return new ArrayList<>(buffered);
         int requests=0,checked=0;
-        while(buffered.size()<4 && checked<16){
+        while(buffered.size()<count && checked<16){
             try{
                 if(Thread.currentThread().isInterrupted())throw new IOException("Recherche annulée.");
                 if(pending.isEmpty()){
@@ -92,9 +102,19 @@ final class Suggestions {
                 }
                 Candidate candidate=pending.peek();int id=candidate.movie.id;
                 if(seen.contains(id) || excluded.contains(id) || historyExcluded.contains(id) || likedIds.contains(id)){pending.remove();continue;}
-                Movie m=source.details(id,filters);checked++;
+                checked++;
+                Movie m;
+                try{m=source.details(id,filters);}
+                catch(IOException e){
+                    if(!candidate.reason.isEmpty() || Thread.currentThread().isInterrupted())throw e;
+                    pending.remove();continue;
+                }
                 pending.remove();seen.add(id);
-                if(m.matches(filters,today)){m.reason=candidate.reason;buffered.add(m);}
+                m.sharedBy=shared.get(id);
+                if(m.matches(filters,today)){
+                    if(!candidate.reason.isEmpty())m.reason=candidate.reason;
+                    buffered.add(m);
+                }
             }catch(IOException e){if(buffered.isEmpty())throw e;break;}
         }
         buffered.sort(ranking());return new ArrayList<>(buffered);

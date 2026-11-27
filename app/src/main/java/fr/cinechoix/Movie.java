@@ -3,6 +3,7 @@ import java.util.*;
 final class Movie {
     final int id; final String title;
     String release="", overview="", poster="", backdrop="", trailer="", directors="", reason="Selon vos critères";
+    String sharedBy;
     int trailerLanguage;boolean youtubeSearched;
     int runtime, votes; double rating; boolean adult;
     final Set<Integer> genres=new HashSet<>();
@@ -10,6 +11,7 @@ final class Movie {
     final List<Provider> providers=new ArrayList<>();
     final List<Actor> cast=new ArrayList<>();
     Movie(int id,String title){this.id=id;this.title=title;}
+    boolean trailerUnavailable(){return youtubeSearched && !trailer.matches("[A-Za-z0-9_-]{11}");}
     static final class Actor {
         final String name,photo;
         Actor(String name,String photo){this.name=name;this.photo=photo;}
@@ -24,6 +26,7 @@ final class Movie {
     }
     boolean matches(Filters f,String today){
         if(id<=0 || adult || !release.matches("\\d{4}-\\d{2}-\\d{2}") || release.compareTo(today)>0)return false;
+        if(sharedBy!=null)return true;
         if(votes>=100 && Double.isFinite(rating) && rating>=0 && rating<4)return false;
         int year=Integer.parseInt(release.substring(0,4));
         if(f.minYear>0 && year<f.minYear || f.maxYear>0 && year>f.maxYear)return false;

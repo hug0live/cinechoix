@@ -49,22 +49,22 @@ public class DiscoveryTest {
     @Test public void filteredPagesDoNotPretendTheCatalogueIsExhausted() throws Exception {
         Source s=new Source(); Suggestions engine=new Suggestions(s,new History());
         Set<Integer> excluded=new HashSet<>(Arrays.asList(1,2));
-        List<Movie> first=engine.next(filters(),excluded,"2026-11-05");
+        List<Movie> first=engine.next(filters(),excluded,"2026-11-05",4);
         List<Movie> all=new ArrayList<>(first);
         engine.acknowledge();
-        for(int i=0;i<4 && !engine.exhausted();i++){all.addAll(engine.next(filters(),excluded,"2026-11-05"));engine.acknowledge();}
+        for(int i=0;i<4 && !engine.exhausted();i++){all.addAll(engine.next(filters(),excluded,"2026-11-05",4));engine.acknowledge();}
         assertEquals(1,all.size());assertEquals(3,all.get(0).id);assertEquals(3,s.page);
     }
     @Test public void failedDetailCanBeRetriedWithoutLosingTheFilm() throws Exception {
         Source s=new Source();s.failDetails=true; Suggestions engine=new Suggestions(s,new History());
-        try { engine.next(filters(),Collections.emptySet(),"2026-11-05");fail("network error expected"); } catch(IOException expected) { }
-        List<Movie> movies=engine.next(filters(),Collections.emptySet(),"2026-11-05");
+        try { engine.next(filters(),Collections.emptySet(),"2026-11-05",4);fail("network error expected"); } catch(IOException expected) { }
+        List<Movie> movies=engine.next(filters(),Collections.emptySet(),"2026-11-05",4);
         assertEquals(1,movies.get(0).id);
     }
     @Test public void mergesRecommendationsAndDiscoveryWithoutDuplicates() throws Exception {
         Source s=new Source();History history=new History();history.like(99,"Favori");Suggestions engine=new Suggestions(s,history);
         List<Movie> all=new ArrayList<>();
-        for(int i=0;i<5 && !engine.exhausted();i++){all.addAll(engine.next(filters(),Collections.emptySet(),"2026-11-05"));engine.acknowledge();}
+        for(int i=0;i<5 && !engine.exhausted();i++){all.addAll(engine.next(filters(),Collections.emptySet(),"2026-11-05",4));engine.acknowledge();}
         assertEquals(3,all.size());assertEquals("Parce que vous aimez Favori",all.get(0).reason);
         assertEquals(3,new HashSet<>(Arrays.asList(all.get(0).id,all.get(1).id,all.get(2).id)).size());
     }
@@ -81,9 +81,9 @@ public class DiscoveryTest {
     }
     @Test public void undeliveredBatchRemainsAvailableUntilAcknowledged() throws Exception {
         Suggestions engine=new Suggestions(new Source(),new History());
-        List<Movie> first=engine.next(filters(),Collections.emptySet(),"2026-11-05");
-        assertEquals(first.get(0).id,engine.next(filters(),Collections.emptySet(),"2026-11-05").get(0).id);
-        engine.acknowledge();assertEquals(3,engine.next(filters(),Collections.emptySet(),"2026-11-05").get(0).id);
+        List<Movie> first=engine.next(filters(),Collections.emptySet(),"2026-11-05",4);
+        assertEquals(first.get(0).id,engine.next(filters(),Collections.emptySet(),"2026-11-05",4).get(0).id);
+        engine.acknowledge();assertEquals(3,engine.next(filters(),Collections.emptySet(),"2026-11-05",4).get(0).id);
     }
     @Test public void interruptionAfterASuccessDoesNotDropTheResult() throws Exception {
         Source source=new Source(){
@@ -93,7 +93,7 @@ public class DiscoveryTest {
             }
         };
         Suggestions engine=new Suggestions(source,new History());
-        try{engine.next(filters(),Collections.emptySet(),"2026-11-05");}catch(IOException expected){}finally{Thread.interrupted();}
-        assertEquals(1,engine.next(filters(),Collections.emptySet(),"2026-11-05").get(0).id);
+        try{engine.next(filters(),Collections.emptySet(),"2026-11-05",4);}catch(IOException expected){}finally{Thread.interrupted();}
+        assertEquals(1,engine.next(filters(),Collections.emptySet(),"2026-11-05",4).get(0).id);
     }
 }

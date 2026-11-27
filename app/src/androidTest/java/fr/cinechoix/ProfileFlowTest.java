@@ -32,11 +32,77 @@ public class ProfileFlowTest extends ActivityInstrumentationTestCase2<MainActivi
     }
     private EditText input(View v){if(v instanceof EditText)return (EditText)v;if(v instanceof android.view.ViewGroup){android.view.ViewGroup g=(android.view.ViewGroup)v;for(int i=0;i<g.getChildCount();i++){EditText found=input(g.getChildAt(i));if(found!=null)return found;}}return null;}
     private Profiles.Profile alice()throws Exception{Profiles p=(Profiles)value("profiles");Profiles.Profile a=p.create("Alice");new Prefs(context,a.id).token("");return a;}
+    public void testProfilePinCanBeCreatedAndBlocksEntryUntilCorrect()throws Exception{
+        choose(0);
+        AlertDialog offer=dialog();main(()->offer.getButton(AlertDialog.BUTTON_NEGATIVE).performClick());
+        Method menu=MainActivity.class.getDeclaredMethod("menu");menu.setAccessible(true);
+        main(()->{try{
+            menu.invoke(activity);dialog().getListView().performItemClick(null,12,12);
+        }catch(Exception e){throw new AssertionError(e);}});
+        AlertDialog settings=dialog();
+        EditText first=input(settings.getWindow().getDecorView());
+        EditText second=(EditText)((LinearLayout)first.getParent()).getChildAt(3);
+        main(()->{
+            first.append("0");
+            assertEquals("•",first.getTransformationMethod().getTransformation(first.getText(),first).toString());
+            first.append("123");second.setText("0124");
+            assertEquals("••••",second.getTransformationMethod().getTransformation(second.getText(),second).toString());
+            settings.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+        });
+        Profiles stored=new Profiles(context);Profiles.Profile family=stored.find("default");
+        assertFalse(stored.hasPin(family));
+        main(()->{second.setText("0123");settings.getButton(AlertDialog.BUTTON_POSITIVE).performClick();});
+        assertTrue(stored.hasPin(family));
+        assertFalse("0123".equals(context.getSharedPreferences("profiles",0).getString("pin_default","")));
+        picker();choose(0);
+        AlertDialog unlock=dialog();EditText pin=input(unlock.getWindow().getDecorView());
+        main(()->{
+            pin.append("9");
+            assertEquals("•",pin.getTransformationMethod().getTransformation(pin.getText(),pin).toString());
+            pin.append("999");unlock.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+        });
+        assertTrue((boolean)value("chooserVisible"));
+        main(()->{pin.setText("0123");unlock.getButton(AlertDialog.BUTTON_POSITIVE).performClick();});
+        assertFalse((boolean)value("chooserVisible"));
+    }
+    public void testEmptyFamilyOffersDriveRestore()throws Exception{
+        context.getSharedPreferences("cinechoix",0).edit().clear().commit();
+        choose(0);
+        assertEquals("Restaurer depuis Drive",dialog().getButton(AlertDialog.BUTTON_POSITIVE).getText().toString());
+    }
+    public void testFamilyWithoutTmdbTokenOffersDriveRestoreEvenWithHistory()throws Exception{
+        choose(0);
+        assertEquals("Restaurer depuis Drive",dialog().getButton(AlertDialog.BUTTON_POSITIVE).getText().toString());
+        assertTrue(new Prefs(context).history.liked().containsKey(42));
+    }
+    public void testLikedFilmCanBeSharedWithOtherProfiles()throws Exception{
+        Profiles.Profile a=alice();picker();choose(1);
+        AlertDialog offer=dialog();main(()->offer.getButton(AlertDialog.BUTTON_NEGATIVE).performClick());
+        Movie film=new Movie(101,"Film à proposer");film.release="2020-01-01";
+        Method seen=MainActivity.class.getDeclaredMethod("seen",Movie.class,int.class);seen.setAccessible(true);
+        main(()->{try{seen.invoke(activity,film,0);}catch(Exception e){throw new AssertionError(e);}});
+        Profiles stored=new Profiles(context);
+        assertTrue(stored.sharedWith(stored.find("default")).isEmpty());
+        AlertDialog share=dialog();assertEquals("Proposer",share.getButton(AlertDialog.BUTTON_POSITIVE).getText().toString());
+        main(()->share.getButton(AlertDialog.BUTTON_POSITIVE).performClick());
+        assertEquals(a.id,stored.sharedWith(stored.find("default")).get(film.id));
+        assertTrue(stored.sharedWith(a).isEmpty());
+        assertTrue(new Prefs(context,a.id).history.liked().containsKey(film.id));
+        picker();choose(0);
+        AlertDialog familyOffer=dialog();main(()->familyOffer.getButton(AlertDialog.BUTTON_NEGATIVE).performClick());
+        film.sharedBy=a.id;
+        Method display=MainActivity.class.getDeclaredMethod("display",Movie.class);display.setAccessible(true);
+        main(()->{try{display.invoke(activity,film);}catch(Exception e){throw new AssertionError(e);}});
+        assertEquals("Aimé par Alice",((TextView)value("sharedLabel")).getText().toString());
+        assertEquals("A",((TextView)value("sharedAvatar")).getText().toString());
+        assertEquals(View.VISIBLE,((View)value("sharedCredit")).getVisibility());
+    }
     public void testStartupRequiresAChoiceAndCreationKeepsPrincipal()throws Exception{
         assertTrue((boolean)value("chooserVisible"));assertNull(value("current"));choose(1);
         AlertDialog create=dialog();EditText name=input(create.getWindow().getDecorView());assertNotNull(name);
         main(()->{name.setText("Alice");create.getButton(AlertDialog.BUTTON_POSITIVE).performClick();});
         assertEquals("Alice",((Profiles.Profile)value("profile")).name);
+        assertEquals("Restaurer depuis Drive",dialog().getButton(AlertDialog.BUTTON_POSITIVE).getText().toString());
         assertTrue(((Prefs)value("prefs")).history.entries.isEmpty());assertFalse(((GoogleSession)value("googleSession")).connected());
         assertTrue(new Prefs(context).history.liked().containsKey(42));
     }
@@ -58,12 +124,14 @@ public class ProfileFlowTest extends ActivityInstrumentationTestCase2<MainActivi
     public void testRestoreTouchesOnlyTheActiveProfile()throws Exception{
         choose(0);Profiles.Profile a=alice();picker();choose(1);
         History imported=new History();imported.like(100,"Importé");
-        Backup backup=Backup.read(new java.io.ByteArrayInputStream(Backup.encode(new Movie.Filters(),imported).getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        AlertDialog offer=dialog();main(()->offer.getButton(AlertDialog.BUTTON_NEGATIVE).performClick());
+        Backup backup=Backup.readDrive(new java.io.ByteArrayInputStream(Backup.encodeDrive(new Movie.Filters(),imported,"drive-token").getBytes(java.nio.charset.StandardCharsets.UTF_8)));
         Method restore=MainActivity.class.getDeclaredMethod("confirmRestore",Backup.class);restore.setAccessible(true);
         main(()->{try{restore.invoke(activity,backup);}catch(Exception e){throw new RuntimeException(e);}});
         java.util.ArrayList<View> labels=new java.util.ArrayList<>();dialog().getWindow().getDecorView().findViewsWithText(labels,"Alice",View.FIND_VIEWS_WITH_TEXT);assertFalse(labels.isEmpty());
         AlertDialog d=dialog();main(()->d.getButton(AlertDialog.BUTTON_POSITIVE).performClick());
         assertTrue(new Prefs(context,a.id).history.liked().containsKey(100));assertFalse(new Prefs(context).history.liked().containsKey(100));
+        assertEquals("drive-token",new Prefs(context,a.id).token());assertEquals("",new Prefs(context).token());
         assertTrue(new Prefs(context).history.liked().containsKey(42));
     }
     public void testLateDriveFailureCannotDisconnectAnotherProfile()throws Exception{
@@ -90,7 +158,7 @@ public class ProfileFlowTest extends ActivityInstrumentationTestCase2<MainActivi
         try{
             Method result=MainActivity.class.getDeclaredMethod("onActivityResult",int.class,int.class,android.content.Intent.class);result.setAccessible(true);
             main(()->{try{result.invoke(activity,702,Activity.RESULT_OK,new android.content.Intent().setData(android.net.Uri.fromFile(file)));}catch(Exception e){throw new RuntimeException(e);}});
-            assertNull(dialog());assertTrue(new Prefs(context,a.id).history.entries.isEmpty());assertTrue(new Prefs(context).history.liked().containsKey(42));
+            assertEquals("Restaurer depuis Drive",dialog().getButton(AlertDialog.BUTTON_POSITIVE).getText().toString());assertTrue(new Prefs(context,a.id).history.entries.isEmpty());assertTrue(new Prefs(context).history.liked().containsKey(42));
         }finally{file.delete();}
     }
     public void testActivityRecreationKeepsTheChosenProfile()throws Exception{

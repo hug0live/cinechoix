@@ -86,7 +86,7 @@ final class GoogleDrive {
         return out;
     }
     String save(String access,String backup,String name)throws IOException{
-        Backup.read(new ByteArrayInputStream(backup.getBytes(StandardCharsets.UTF_8)));
+        Backup.readDrive(new ByteArrayInputStream(backup.getBytes(StandardCharsets.UTF_8)));
         String boundary="cinechoix_"+UUID.randomUUID();String metadata;
         try{metadata=new JSONObject().put("name",name).put("mimeType","application/json").put("parents",new JSONArray().put(folder(access)))
             .put("appProperties",new JSONObject().put("cinechoixBackup","1").put("cinechoixProfile",profile)).toString();}catch(JSONException e){throw invalid(e);}
@@ -96,7 +96,7 @@ final class GoogleDrive {
     }
     Backup load(String access,String id)throws IOException{
         validId(id);Response response=transport.request(FILES+"/"+id+"?alt=media","GET","","",access);checked(response);
-        return Backup.read(new ByteArrayInputStream(response.body.getBytes(StandardCharsets.UTF_8)));
+        return Backup.readDrive(new ByteArrayInputStream(response.body.getBytes(StandardCharsets.UTF_8)));
     }
     private String folder(String access)throws IOException{
         String query="trashed=false and mimeType='application/vnd.google-apps.folder' and appProperties has { key='cinechoixFolder' and value='1' }";
