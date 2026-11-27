@@ -53,8 +53,9 @@ test("restaure les critères et écarte les films classés du catalogue", async 
 
 test("importe une sauvegarde produite par l’encodeur Java", async () => {
   const {readFile}=await import("node:fs/promises");
+  const {URL: NodeURL}=await import("node:url");
   const {restoreBackup}=await import("./model.ts");
-  const data=restoreBackup(await readFile(new URL("./fixtures/java-backup-v1.json",import.meta.url),"utf8"));
+  const data=restoreBackup(await readFile(new NodeURL("./fixtures/java-backup-v1.json",import.meta.url),"utf8"));
   assert.equal(data.runtime,120);
   assert.deepEqual(data.providers,[8]);
   assert.equal(data.excluded.has(550),true);
