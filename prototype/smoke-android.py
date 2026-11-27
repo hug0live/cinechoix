@@ -1,15 +1,27 @@
 #!/usr/bin/env python3
 """Smoke test an installed prototype on an explicit local emulator."""
+import argparse
+import json
 import re
 import subprocess
-import sys
 import time
 import xml.etree.ElementTree as xml
 
-serial, target, *args = sys.argv[1:]
-assert re.fullmatch(r"emulator-\d+", serial) and target in ("tv", "mobile")
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("serial")
+parser.add_argument("target", choices=["tv", "mobile"])
+parser.add_argument("capture_prefix", nargs="?")
+parser.add_argument("--soak-seconds", type=int, help="50 transitions réparties sur cette durée")
+parser.add_argument("--physical", action="store_true", help="Appareil physique disponible pour le test")
+args = parser.parse_args()
+if not args.physical and not re.fullmatch(r"emulator-\d+", args.serial):
+    parser.error("Sélectionner un émulateur ou ajouter --physical pour un appareil disponible")
+if args.soak_seconds is not None and args.soak_seconds < 1:
+    parser.error("--soak-seconds doit être positif")
+
+target = args.target
 package = "fr.cinechoix.prototype" + (".tv" if target == "tv" else "")
-adb = ["adb", "-s", serial]
+adb = ["adb", "-s", args.serial]
 
 
 def run(*command):
@@ -41,15 +53,57 @@ def key(code):
 
 
 def screenshot(filename):
-    if args:
-        with open(f"{args[0]}-{filename}.png", "wb") as file:
+    if args.capture_prefix:
+        with open(f"{args.capture_prefix}-{filename}.png", "wb") as file:
             file.write(run("exec-out", "screencap", "-p"))
+
+
+def advance():
+    if target == "tv":
+        key(20)
+    else:
+        tap(find("Film suivant"))
+
+
+def memory_sample(started, transitions):
+    report = run("shell", "dumpsys", "meminfo", package).decode()
+    match = re.search(r"TOTAL PSS:\s*(\d+)", report) or re.search(r"^\s*TOTAL\s+(\d+)", report, re.M)
+    if not match:
+        raise RuntimeError("PSS introuvable")
+    pid = run("shell", "pidof", package).decode().strip()
+    print(json.dumps({"elapsed_s": round(time.monotonic() - started, 2),
+                      "transitions": transitions, "pss_kib": int(match[1]), "pid": pid}), flush=True)
+    return pid
+
+
+def soak(seconds):
+    known = ["La ville après minuit", "Le dernier départ", "Un été en montagne",
+             "Les chemins de traverse", "Le grand large", "Un retour inattendu"]
+    titles = known + [f"Film de test {i}" for i in range(8, 52)]
+    started = time.monotonic()
+    pid = memory_sample(started, 0)
+    run("shell", "dumpsys", "gfxinfo", package, "reset")
+    for index, title in enumerate(titles, start=1):
+        time.sleep(max(0, started + (index - 1) * seconds / len(titles) - time.monotonic()))
+        advance()
+        find(title)
+        find("5 fiche(s) d’avance")
+        if index % 5 == 0 and memory_sample(started, index) != pid:
+            raise RuntimeError("Le processus a redémarré")
+    time.sleep(max(0, started + seconds - time.monotonic()))
+    find(titles[-1])
+    if memory_sample(started, len(titles)) != pid:
+        raise RuntimeError("Le processus a redémarré au repos")
+    screenshot("soak-fin")
 
 
 run("shell", "am", "force-stop", package)
 run("shell", "am", "start", "-W", "-n", f"{package}/.MainActivity")
 find("Big Buck Bunny")
 find("5 fiche(s) d’avance")
+if args.soak_seconds:
+    soak(args.soak_seconds)
+    raise SystemExit(0)
 screenshot("fiche")
 if target == "tv":
     find("OK  Regarder")
@@ -79,10 +133,7 @@ time.sleep(3)
 screenshot("video")
 key(4)
 find("Big Buck Bunny")
-if target == "tv":
-    key(20)
-else:
-    tap(find("Film suivant"))
+advance()
 find("La ville après minuit")
 find("5 fiche(s) d’avance")
 print(f"{target} : fiche, commandes, ouverture du lecteur et réapprovisionnement vérifiés")

@@ -17,7 +17,8 @@ const trailerSource = require("./assets/big-buck-bunny-trailer.mp4");
 const demo: Film[] = [
   {id:1,title:"Big Buck Bunny",release_date:"2008-01-01",runtime:10,director:"Sacha Goedegebure",vote_average:7.5,
     backdrop_path:"",overview:"Un lapin géant et paisible se retrouve aux prises avec trois rongeurs malicieux."},
-  ...["La ville après minuit","Le dernier départ","Un été en montagne","Les chemins de traverse","Le grand large","Un retour inattendu"].map((title,index) => ({
+  ...["La ville après minuit","Le dernier départ","Un été en montagne","Les chemins de traverse","Le grand large","Un retour inattendu",
+    ...Array.from({length:54}, (_, index) => `Film de test ${index+8}`)].map((title,index) => ({
     id:index+2,title,release_date:"2024-01-01",vote_average:7.2,overview:"Fiche fictive pour vérifier le passage au film suivant."
   }))
 ];
@@ -69,7 +70,7 @@ export default function App(){
   const [preload,setPreload]=useState(false);
   const [prepared,setPrepared]=useState<VideoPlayer>();
   const [backup,setBackup]=useState<ReturnType<typeof restoreBackup>>();
-  const [youtube,setYouTube]=useState<string|null>(null);
+  const [youtube,setYouTube]=useState<{id:string; requestedAt:number}|null>(null);
   const [classification,setClassification]=useState<"seen"|"rejected"|null>(null);
   const lastShortcut=useRef({type:"",at:0});
   const [message,setMessage]=useState("");
@@ -145,9 +146,10 @@ export default function App(){
       catch{setMessage("Netflix ne peut pas être ouvert sur cet appareil.");}
     }
   }
+  function openYouTube(id:string){setYouTube({id,requestedAt:performance.now()});}
   function playTrailer(){
     if(!live && film.id===1){setVideo(true);return;}
-    if(film.trailer && supportsYouTube)setYouTube(film.trailer);
+    if(film.trailer && supportsYouTube)openYouTube(film.trailer);
   }
   useEffect(()=>{
     if(!tv || Platform.OS!=="android")return;
@@ -205,7 +207,7 @@ export default function App(){
     {preload && <PreparedPlayer onReady={setPrepared}/>}
     {video && <Trailer close={()=>setVideo(false)} prepared={preload?prepared:undefined}/>}
     {youtube && <Modal visible onRequestClose={()=>setYouTube(null)}>
-      <View style={styles.videoPage}><YouTube id={youtube}/>
+      <View style={styles.videoPage}><YouTube id={youtube.id} requestedAt={youtube.requestedAt}/>
         <Action label="Retour à la fiche" onPress={()=>setYouTube(null)}/></View>
     </Modal>}
     {classification && <Modal visible onRequestClose={()=>setClassification(null)}>
@@ -244,7 +246,7 @@ export default function App(){
           if(value)void driveProbe(value).then(count=>setMessage(`Drive · ${count} sauvegarde(s) dans cette page`)).catch(e=>setMessage(String(e)));
         }}/>
         <Action label={preload?"Désactiver le préchargement Blender":"Précharger le clip Blender"} onPress={()=>setPreload(!preload)}/>
-        {supportsYouTube && <Action label="Essayer le lecteur officiel YouTube" onPress={()=>{setSettings(false);setYouTube("YE7VzlLtp-4");}}/>}
+        {supportsYouTube && <Action label="Essayer le lecteur officiel YouTube" onPress={()=>{setSettings(false);openYouTube("YE7VzlLtp-4");}}/>}
         <Text style={styles.meta}>{message}</Text>
         <Action label="Retour à la fiche" onPress={()=>setSettings(false)} preferred={tv}/>
       </ScrollView>

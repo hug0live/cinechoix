@@ -80,26 +80,14 @@ jobs:
           name: prototype-${{ matrix.name }}-simulator
           path: ${{ runner.temp }}/cinechoix-build/Build/Products/Release-*/*.app
           if-no-files-found: error
-      - name: Launch simulator
-        shell: bash
-        env:
-          UDID: ${{ steps.simulator.outputs.udid }}
-        run: |
-          set -e -o pipefail
-          mkdir -p "$RUNNER_TEMP/cinechoix-ui"
-          app=$(find "$RUNNER_TEMP/cinechoix-build/Build/Products" -maxdepth 2 -name 'Cin*.app' -print -quit)
-          bundle=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$app/Info.plist")
-          xcrun simctl bootstatus "$UDID" -b
-          xcrun simctl install "$UDID" "$app"
-          xcrun simctl launch "$UDID" "$bundle"
-          sleep 3
-          xcrun simctl io "$UDID" screenshot "$RUNNER_TEMP/cinechoix-ui/launch.png"
       - name: Run simulator UI tests
         shell: bash
         env:
           UDID: ${{ steps.simulator.outputs.udid }}
         run: |
           set -e -o pipefail
+          mkdir -p "$RUNNER_TEMP/cinechoix-ui"
+          xcrun simctl bootstatus "$UDID" -b
           ruby apple-tests/install.rb
           workspace=$(find ios -maxdepth 1 -name "*.xcworkspace" -print -quit)
           xcodebuild test -workspace "$workspace" -scheme PrototypeSmoke -configuration Release \

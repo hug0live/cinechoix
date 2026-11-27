@@ -1,35 +1,45 @@
 import XCTest
 
 final class PrototypeUITests: XCTestCase {
+    override func setUp() {
+        super.setUp()
+        continueAfterFailure = false
+    }
+
     func testCardTrailerAndNext() {
         let app = XCUIApplication()
         app.launch()
-        XCTAssertTrue(app.staticTexts["Big Buck Bunny"].waitForExistence(timeout: 30))
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 15))
+        let title = app.staticTexts["Big Buck Bunny"].firstMatch
+        XCTAssertTrue(title.waitForExistence(timeout: 60), "La première fiche n’est pas apparue")
         capture("fiche")
         #if os(tvOS)
-        XCTAssertTrue(app.buttons["OK  Regarder"].hasFocus)
+        XCTAssertTrue(app.buttons["OK  Regarder"].wait(for: \.hasFocus, toEqual: true, timeout: 10))
         XCUIRemote.shared.press(.playPause)
         #else
-        app.buttons["▶  Bande-annonce"].tap()
+        tapWhenReady(app.buttons["▶  Bande-annonce"])
         #endif
-        XCTAssertTrue(app.staticTexts["Vidéo en cours"].waitForExistence(timeout: 25))
+        let close = app.buttons["Retour à la fiche"]
+        XCTAssertTrue(close.waitForExistence(timeout: 15), "Le lecteur local ne s’est pas ouvert")
         let firstFrame = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Premier rendu vidéo")).firstMatch
-        XCTAssertTrue(firstFrame.waitForExistence(timeout: 10))
+        XCTAssertTrue(firstFrame.waitForExistence(timeout: 25), "Le lecteur n’a dessiné aucune image")
+        XCTAssertTrue(app.staticTexts["Vidéo en cours"].firstMatch.waitForExistence(timeout: 10))
         print(firstFrame.label)
         capture("video")
         #if os(tvOS)
         XCUIRemote.shared.press(.menu)
         #else
-        app.buttons["Retour à la fiche"].tap()
+        tapWhenReady(close)
         #endif
-        XCTAssertTrue(app.staticTexts["Big Buck Bunny"].waitForExistence(timeout: 10))
+        XCTAssertTrue(close.waitForNonExistence(timeout: 10), "Le lecteur est toujours ouvert")
+        XCTAssertTrue(title.waitForExistence(timeout: 10))
         #if os(tvOS)
         XCUIRemote.shared.press(.down)
         #else
-        app.buttons["Film suivant"].tap()
+        tapWhenReady(app.buttons["Film suivant"])
         #endif
-        XCTAssertTrue(app.staticTexts["La ville après minuit"].waitForExistence(timeout: 10))
-        XCTAssertTrue(app.staticTexts["5 fiche(s) d’avance"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["La ville après minuit"].firstMatch.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["5 fiche(s) d’avance"].firstMatch.waitForExistence(timeout: 10))
         capture("transition")
     }
 
@@ -37,9 +47,7 @@ final class PrototypeUITests: XCTestCase {
     func testOfficialYouTubePlayer() {
         let app = XCUIApplication()
         app.launch()
-        let settings = app.buttons["Réglages"]
-        XCTAssertTrue(settings.waitForExistence(timeout: 30))
-        settings.tap()
+        tapWhenReady(app.buttons["Réglages"], timeout: 60)
         let officialPlayer = app.buttons["Essayer le lecteur officiel YouTube"]
         for _ in 0..<3 where !officialPlayer.isHittable {
             app.swipeUp()
@@ -55,8 +63,13 @@ final class PrototypeUITests: XCTestCase {
         capture("youtube-debut")
         Thread.sleep(forTimeInterval: 4)
         capture("youtube-suite")
-        app.buttons["Retour à la fiche"].tap()
-        XCTAssertTrue(app.staticTexts["Big Buck Bunny"].waitForExistence(timeout: 10))
+        tapWhenReady(app.buttons["Retour à la fiche"])
+        XCTAssertTrue(app.staticTexts["Big Buck Bunny"].firstMatch.waitForExistence(timeout: 10))
+    }
+
+    private func tapWhenReady(_ button: XCUIElement, timeout: TimeInterval = 10) {
+        XCTAssertTrue(button.wait(for: \.isHittable, toEqual: true, timeout: timeout), "Le bouton n’est pas accessible")
+        button.tap()
     }
     #endif
 
