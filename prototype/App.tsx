@@ -12,7 +12,7 @@ const {useTVEventHandler}=ReactNative as typeof ReactNative & {
   useTVEventHandler: (handler: (event: {eventType:string;eventKeyAction?:number})=>void)=>void;
 };
 const accent = "#f0cc83";
-const trailerSource = "https://download.blender.org/peach/trailer/trailer_480p.mov";
+const trailerSource = require("./assets/big-buck-bunny-trailer.mp4");
 const demo: Film[] = [
   {id:1,title:"Big Buck Bunny",release_date:"2008-01-01",runtime:10,director:"Sacha Goedegebure",vote_average:7.5,
     backdrop_path:"",overview:"Un lapin géant et paisible se retrouve aux prises avec trois rongeurs malicieux."},
@@ -35,10 +35,11 @@ function Action({label, onPress, primary=false, preferred=false}: {
 function Trailer({close}: {close:()=>void}) {
   const player=useVideoPlayer(trailerSource,p=>p.play());
   const {status,error}=useEvent(player,"statusChange",{status:player.status});
+  const {isPlaying}=useEvent(player,"playingChange",{isPlaying:player.playing});
   return <Modal visible onRequestClose={close}>
     <View style={styles.videoPage}>
       <VideoView player={player} style={styles.video} nativeControls contentFit="contain"/>
-      <Text style={styles.meta}>{status==="error"?error?.message:"© 2008 Blender Foundation · Big Buck Bunny · CC BY 3.0"}</Text>
+      <Text style={styles.meta}>{status==="error"?error?.message:isPlaying?"Vidéo en cours":"© 2008 Blender Foundation · Big Buck Bunny · CC BY 3.0"}</Text>
       <Action label="Retour à la fiche" onPress={close} preferred={tv}/>
     </View>
   </Modal>;

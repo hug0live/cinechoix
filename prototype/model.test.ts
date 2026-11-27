@@ -15,3 +15,29 @@ test("garde l’ordre et déduplique les fiches reçues", () => {
   const film = (id:number) => ({id,title:"Test",overview:"",release_date:"",vote_average:0});
   assert.deepEqual(mergeQueue([film(1),film(2)],[film(2),film(3)]).map(x=>x.id),[1,2,3]);
 });
+
+test("récupère la fiche TMDB et conserve uniquement la référence YouTube", async ({mock}) => {
+  const {details} = await import("./model.ts");
+  const fetchMock = mock.method(globalThis,"fetch", async (url: string, init: RequestInit) => {
+    assert.match(url,/^https:\/\/api\.themoviedb\.org\/3\/movie\/42\?/);
+    assert.deepEqual(init.headers,{Authorization:"Bearer jeton-fictif"});
+    return Response.json({runtime:99,videos:{results:[{site:"YouTube",type:"Trailer",key:"abcdefghijk"}]}});
+  });
+  const card = await details("jeton-fictif",
+    {id:42,title:"Exemple",overview:"",release_date:"",vote_average:0},new AbortController().signal);
+  assert.equal(card.runtime,99);
+  assert.equal(card.trailer,"abcdefghijk");
+  assert.equal(fetchMock.mock.callCount(),1);
+});
+
+test("Drive réutilise le marqueur des sauvegardes historiques", async ({mock}) => {
+  const {driveProbe} = await import("./model.ts");
+  mock.method(globalThis,"fetch", async (url: string, init: RequestInit) => {
+    const request = new URL(url);
+    assert.equal(request.origin,"https://www.googleapis.com");
+    assert.match(request.searchParams.get("q") ?? "",/cinechoixBackup/);
+    assert.deepEqual(init.headers,{Authorization:"Bearer jeton-fictif"});
+    return Response.json({files:[{id:"demonstration"}]});
+  });
+  assert.equal(await driveProbe("jeton-fictif"),1);
+});
