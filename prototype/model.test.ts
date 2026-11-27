@@ -41,3 +41,21 @@ test("Drive réutilise le marqueur des sauvegardes historiques", async ({mock}) 
   });
   assert.equal(await driveProbe("jeton-fictif"),1);
 });
+
+test("restaure les critères et écarte les films classés du catalogue", async () => {
+  const {restoreBackup,discoverRoute}=await import("./model.ts");
+  const restored=restoreBackup(JSON.stringify({...backup,filters:{...backup.filters,providers:[8,-1],runtime:90}}));
+  const route=new URL(discoverRoute(restored),"https://example.invalid/");
+  assert.equal(route.searchParams.get("with_watch_providers"),"8");
+  assert.equal(route.searchParams.get("with_runtime.lte"),"90");
+  assert.equal(restored.excluded.has(42),true);
+});
+
+test("importe une sauvegarde produite par l’encodeur Java", async () => {
+  const {readFile}=await import("node:fs/promises");
+  const {restoreBackup}=await import("./model.ts");
+  const data=restoreBackup(await readFile(new URL("./fixtures/java-backup-v1.json",import.meta.url),"utf8"));
+  assert.equal(data.runtime,120);
+  assert.deepEqual(data.providers,[8]);
+  assert.equal(data.excluded.has(550),true);
+});

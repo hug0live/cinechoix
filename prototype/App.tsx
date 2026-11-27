@@ -3,10 +3,10 @@ import * as ReactNative from "react-native";
 import {Linking, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View} from "react-native";
 import {useEvent} from "expo";
 import {Image} from "expo-image";
-import {useVideoPlayer, VideoView} from "expo-video";
+import {useVideoPlayer, VideoView, VideoPlayer} from "expo-video";
 import {YouTube, supportsYouTube} from "./YouTube";
 import {openApplication} from "expo-intent-launcher";
-import {details, driveDeviceCode, driveProbe, Film, image, mergeQueue, readBackup, tmdb} from "./model";
+import {details, discoverRoute, driveDeviceCode, driveProbe, Film, image, mergeQueue, restoreBackup, tmdb} from "./model";
 
 const tv = Platform.isTV;
 const {useTVEventHandler}=ReactNative as typeof ReactNative & {
@@ -22,28 +22,33 @@ const demo: Film[] = [
   }))
 ];
 
-function Action({label, onPress, primary=false, preferred=false}: {
-  label:string;onPress:()=>void;primary?:boolean;preferred?:boolean;
+function Action({label, onPress, primary=false, preferred=false, focusable=true}: {
+  label:string;onPress:()=>void;primary?:boolean;preferred?:boolean;focusable?:boolean;
 }) {
   const [focused,setFocused] = useState(false);
-  return <Pressable accessibilityRole="button" accessibilityLabel={label} hasTVPreferredFocus={preferred}
+  return <Pressable accessibilityRole="button" accessibilityLabel={label} hasTVPreferredFocus={preferred} focusable={focusable}
     onFocus={()=>setFocused(true)} onBlur={()=>setFocused(false)} onPress={onPress}
     style={({pressed})=>[styles.button,primary && styles.primary,focused && styles.focus,focused && primary && styles.primaryFocus,pressed && styles.pressed]}>
     <Text style={[styles.buttonText,primary && styles.darkText]}>{label}</Text>
   </Pressable>;
 }
 
-function Trailer({close}: {close:()=>void}) {
+function Trailer({close,prepared}: {close:()=>void;prepared?:VideoPlayer}) {
   const started=useRef(performance.now());
   const [firstFrame,setFirstFrame]=useState<number>();
-  const player=useVideoPlayer(trailerSource,p=>p.play());
+  const coldPlayer=useVideoPlayer(prepared?null:trailerSource);
+  const player=prepared??coldPlayer;
+  useEffect(()=>{
+    player.currentTime=0;player.play();
+    return ()=>player.pause();
+  },[player]);
   const {status,error}=useEvent(player,"statusChange",{status:player.status});
   const {isPlaying}=useEvent(player,"playingChange",{isPlaying:player.playing});
   return <Modal visible onRequestClose={close}>
     <View style={styles.videoPage}>
       <VideoView player={player} style={styles.video} nativeControls contentFit="contain" onFirstFrameRender={()=>setFirstFrame(value=>value??Math.round(performance.now()-started.current))}/>
       <Text style={styles.meta}>{status==="error"?error?.message:isPlaying?"Vidéo en cours":"© 2008 Blender Foundation · Big Buck Bunny · CC BY 3.0"}</Text>
-      {firstFrame!==undefined && <Text style={styles.meta}>Premier rendu vidéo : {firstFrame} ms</Text>}
+      {firstFrame!==undefined && <Text style={styles.meta}>Premier rendu vidéo : {firstFrame} ms · {prepared?"préchargé":"à la demande"}</Text>}
       <Action label="Retour à la fiche" onPress={close} preferred={tv}/>
     </View>
   </Modal>;
@@ -55,6 +60,9 @@ export default function App(){
   const [live,setLive]=useState(false);
   const [settings,setSettings]=useState(false);
   const [video,setVideo]=useState(false);
+  const [preload,setPreload]=useState(false);
+  const prepared=useVideoPlayer(preload?trailerSource:null);
+  const [backup,setBackup]=useState<ReturnType<typeof restoreBackup>>();
   const [youtube,setYouTube]=useState<string|null>(null);
   const [classification,setClassification]=useState<"seen"|"rejected"|null>(null);
   const lastShortcut=useRef({type:"",at:0});
@@ -101,8 +109,8 @@ export default function App(){
     const controller=new AbortController();request.current=controller;
     setBusy(true);setMessage("Chargement du catalogue…");
     try{
-      const response=await tmdb(key,"discover/movie?language=fr-FR&include_adult=false&sort_by=popularity.desc",controller.signal);
-      const films=(response.results as Film[]).filter(f=>Number.isInteger(f.id)&&typeof f.title==="string");
+      const response=await tmdb(key,discoverRoute(backup),controller.signal);
+      const films=(response.results as Film[]).filter(f=>Number.isInteger(f.id)&&typeof f.title==="string"&&!backup?.excluded.has(f.id));
       if(!films.length)throw new Error("Aucun film trouvé");
       const cards=await Promise.all(films.slice(0,6).map(f=>details(key,f,controller.signal).catch(()=>f)));
       if(controller.signal.aborted)return;
@@ -155,13 +163,13 @@ export default function App(){
   const backdropSource=backdrop?{uri:backdrop}:demoArtwork;
   const posterSource=poster?{uri:poster}:demoArtwork;
   const actions=<View style={[styles.actions,!tv && styles.mobileActions]}>
-    <Action label={tv?"←  Déjà vu":"Déjà vu"} onPress={()=>setClassification("seen")}/>
-    {tv && <Action label="↑  Réglages" onPress={()=>setSettings(true)}/>}
-    <Action label={tv?"↓  Indécis":"Film suivant"} onPress={next}/>
-    <Action label={tv?"→  Pas intéressé":"Pas intéressé"} onPress={()=>setClassification("rejected")}/>
+    <Action focusable={!tv} label={tv?"←  Déjà vu":"Déjà vu"} onPress={()=>setClassification("seen")}/>
+    {tv && <Action focusable={false} label="↑  Réglages" onPress={()=>setSettings(true)}/>}
+    <Action focusable={!tv} label={tv?"↓  Indécis":"Film suivant"} onPress={next}/>
+    <Action focusable={!tv} label={tv?"→  Pas intéressé":"Pas intéressé"} onPress={()=>setClassification("rejected")}/>
     <Action label={tv?"OK  Regarder":"Ouvrir Netflix"} onPress={()=>void openStreaming()} primary preferred={tv}/>
     {((!live && film.id===1)||(film.trailer && supportsYouTube)) &&
-      <Action label="▶  Bande-annonce" onPress={playTrailer}/>}
+      <Action focusable={!tv} label="▶  Bande-annonce" onPress={playTrailer}/>}
   </View>;
   const info=<View style={styles.info}>
     <Text accessibilityRole="header" numberOfLines={tv?2:undefined} style={[styles.title,!tv && styles.mobileTitle]}>{film.title}</Text>
@@ -181,13 +189,13 @@ export default function App(){
       <ScrollView contentContainerStyle={styles.mobileCard}>{posterSource && <Image source={posterSource} style={styles.mobilePoster} contentFit="contain"/>}
         {info}{actions}</ScrollView>}
     {tv && actions}
-    {video && <Trailer close={()=>setVideo(false)}/>}
+    {video && <Trailer close={()=>setVideo(false)} prepared={preload?prepared:undefined}/>}
     {youtube && <Modal visible onRequestClose={()=>setYouTube(null)}>
       <View style={styles.videoPage}><YouTube id={youtube}/>
         <Action label="Retour à la fiche" onPress={()=>setYouTube(null)}/></View>
     </Modal>}
     {classification && <Modal visible onRequestClose={()=>setClassification(null)}>
-      <View style={styles.settingsContent}>
+      <View style={[styles.settings,styles.settingsContent]}>
         <Text style={styles.title}>{classification==="seen"?"Déjà vu":"Pas intéressé"}</Text>
         <Text style={styles.meta}>{film.title}</Text>
         <Action label="Valider" onPress={()=>{setClassification(null);next();}} preferred={tv}/>
@@ -203,8 +211,11 @@ export default function App(){
         <Action label={busy?"Relancer TMDB":"Charger les films TMDB"} onPress={()=>void loadCatalogue()}/>
         <TextInput value={json} onChangeText={setJson} multiline accessibilityLabel="Sauvegarde JSON"
           placeholder="Coller une sauvegarde JSON CinéChoix" placeholderTextColor="#aebacb" style={styles.input}/>
-        <Action label="Vérifier la sauvegarde" onPress={()=>{
-          try{const b=readBackup(json);setMessage(`Sauvegarde v1 · ${b.region} · ${b.films} films · ${b.platforms} plateformes`);}
+        <Action label="Restaurer dans le prototype" onPress={()=>{
+          try{
+            const b=restoreBackup(json);setBackup(b);setJson("");if(b.token)setToken(b.token);
+            setMessage(`Sauvegarde v1 appliquée · ${b.region} · ${b.filmCount} films · ${b.providers.length} plateformes`);
+          }
           catch(e){setMessage(String(e));}
         }}/>
         <TextInput value={googleClient} onChangeText={setGoogleClient} autoCapitalize="none"
@@ -218,6 +229,8 @@ export default function App(){
           const value=driveToken.trim();setDriveToken("");
           if(value)void driveProbe(value).then(count=>setMessage(`Drive · ${count} sauvegarde(s) dans cette page`)).catch(e=>setMessage(String(e)));
         }}/>
+        <Action label={preload?"Désactiver le préchargement Blender":"Précharger le clip Blender"} onPress={()=>setPreload(!preload)}/>
+        {supportsYouTube && <Action label="Essayer le lecteur officiel YouTube" onPress={()=>{setSettings(false);setYouTube("YE7VzlLtp-4");}}/>}
         <Text style={styles.meta}>{message}</Text>
         <Action label="Retour à la fiche" onPress={()=>setSettings(false)} preferred={tv}/>
       </ScrollView>

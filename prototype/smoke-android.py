@@ -53,10 +53,20 @@ find("5 fiche(s) d’avance")
 screenshot("fiche")
 if target == "tv":
     find("OK  Regarder")
+    assert find("OK  Regarder").get("focused") == "true"
+    key(21)
+    find("Valider")
+    key(4)
+    find("Big Buck Bunny")
     key(22)
-    focused = find("▶  Bande-annonce")
-    assert focused.get("focused") == "true", "Le D-pad doit déplacer le focus"
-    key(23)
+    find("Valider")
+    key(4)
+    find("Big Buck Bunny")
+    key(19)
+    find("Réglages du prototype")
+    key(4)
+    find("Big Buck Bunny")
+    key(85)
 else:
     target_button = find("▶  Bande-annonce")
     _, y, _, Y = (int(part) for part in re.findall(r"\d+", target_button.get("bounds", "")))
@@ -64,20 +74,13 @@ else:
     tap(target_button)
 find("Retour à la fiche")
 find("Vidéo en cours")
+assert any("Premier rendu vidéo" in node.get("text", "") for node in tree())
 time.sleep(3)
 screenshot("video")
 key(4)
 find("Big Buck Bunny")
 if target == "tv":
-    key(21)
-    for _ in range(5):
-        entry = find("↓  Indécis")
-        if entry.get("focused") == "true":
-            break
-        key(21)
-    else:
-        raise AssertionError("L’action Indécis doit pouvoir prendre le focus")
-    key(23)
+    key(20)
 else:
     tap(find("Film suivant"))
 find("La ville après minuit")
