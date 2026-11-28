@@ -1,5 +1,11 @@
 # CinéChoix
 
+## Projet Cineligia
+
+CinéChoix évolue vers **Cineligia**, par **Majoly**. Ce README décrit l’application Java de référence et ses parcours historiques.
+
+Pour la phase 1, commencer par [l’audit](AUDIT.md), la [stratégie produit](PRODUCT_STRATEGY.md) et la [feuille de route](ROADMAP.md). Les preuves des essais multiplateformes restent dans le [rapport du prototype](prototype/PHASE2.md) et les [mesures physiques](docs/validation-cinechoix-2.md).
+
 Application personnelle Android TV, en français : un seul film à la fois, selon
 vos plateformes et vos goûts. Compatible Android 8 (API 26) et plus récent.
 Navigation et cycle d’activité vérifiés sur un émulateur Android 16 en format paysage.

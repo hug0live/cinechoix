@@ -1,5 +1,6 @@
-# CinéChoix 2.0
+# Cineligia · règles de dépôt
 
+- Lire la [stratégie Cineligia](PRODUCT_STRATEGY.md) et la [feuille de route](ROADMAP.md) avant de modifier le produit. Le lancement est gratuit et la phase 1 est documentaire. Le [plan de rebranding](BRAND_GUIDELINES.md) fixe l’ordre des changements d’identité.
 - Préfixer les commandes terminal par `rtk`. Les consignes locales RTK sont dans `~/.codex/RTK.md` si ce fichier existe.
 - Travailler sur la branche de migration dans son worktree. Garder `main` et l’application Java installée intacts pendant la migration. Employer les identifiants `fr.cinechoix.prototype` et `fr.cinechoix.prototype.tv` pour les builds de test.
 - Effectuer les modifications, installations et tests sur le PC et ses émulateurs. Accéder à la TV physique sur instruction explicite, vérifier qu’elle est disponible avant de lancer un parcours et laisser ADB actif. Ne jamais régler `adb_enabled` ni `adb_wifi_enabled` à 0.

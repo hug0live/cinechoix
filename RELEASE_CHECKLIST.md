@@ -1,0 +1,29 @@
+# Préparation gratuite et validation multiplateforme · Cineligia
+
+Les cases ci-dessous décrivent les preuves attendues lors des phases de construction et de validation. Les tests historiques sont dans l’[audit](AUDIT.md). Les rapports doivent préciser commit, binaire/signature de test, plateforme, OS, matériel, réseau et résultat. Les essais fournisseur doivent consigner la disponibilité et l’autorisation séparément.
+
+## Validation du candidat
+
+| Cible | Preuve requise |
+|---|---|
+| TypeScript et fixtures | Vérifier compilation et tests, parité de classement et filtre, pagination et file de cinq, import Java v1 unitaire et sur appareils, corruption, limites en octets, annulation et isolation des profils. Auditer npm complet et production. |
+| Android TV et Google TV | Build Release ARMv7 et ARM64, installer côte à côte. Tester Philips Android 11, au moins une Google TV récente et une TV classée faible RAM. Vérifier accueil et bannière, aucun écran tactile requis, D-pad et Lecture/Pause, focus visible, touches répétées, reprise et retour de l’application partenaire. |
+| Android téléphone et tablette | Série physique ARM64. Tester portrait, tablette, clavier, changement de taille, rotation si prise en charge, TalkBack, zoom et liens, import/export via sélecteur réel, non-régression du plan TV. |
+| iPhone et iPad | XCTest des parcours stables et essai sur chaque format physique. Toucher, VoiceOver, Dynamic Type, changement de langue, import fichier, ouverture de liens et vraie bande-annonce officielle. Vérifier situations consentement, publicité fournisseur, réseau faible, refus d’intégration et retour. |
+| Apple TV | Build et XCTest avec clip local. Valider séparément Siri Remote, focus après veille, mémoire, droits et lecture intégrée pertinente sur appareil. Séparer le verdict Apple TV des autres plateformes. |
+| Web ultérieur | Navigateur, clavier, politique de lecture, région, données et support officiellement disponibles. Le tout entre dans la matrice quand ce lot démarre. |
+
+- [ ] Exécuter démarrage à froid, délai jusqu’à une fiche utilisable, impact d’une panne réseau, 30 minutes et 50 changements, 10 ouvertures/fermetures de lecteur. Relever p50/p95, PSS et processus, mémoire avant/après et événements de démarrage. Comparer au même contenu, réseau et appareil. Séparer état PLAYING et premier pixel, ainsi que temps sans publicité ou consentement. Les observations de la Philips servent de base, l’écart RN après lecteur est à profiler. [Protocole physique](docs/validation-cinechoix-2.md)
+- [ ] Tester le classement d’une TV faible RAM et mesurer la somme des postes exigés par Android TV. La limite documentée pour TV à 1 Go classée faible RAM est de 280 Mo sur les postes prescrits, et le PSS de l’ancien test ne mesure pas ce critère. Valider pages mémoire 16 Kio sur un environnement compatible, plus ABI, bannières, et Android TV App Bundle. [Qualité Android TV](https://developer.android.com/develop/adaptive-apps/quality-guidelines/tv-app-quality) · [Mémoire TV](https://developer.android.com/training/tv/playback/memory) · [Pages 16 Kio](https://developer.android.com/guide/practices/page-sizes)
+- [ ] Vérifier une vraie sélection Prime/Netflix et les replis. Consigner application installée, application au premier plan, titre affiché et lecture lorsque celle-ci relève du scénario. Vérifier restauration Drive réelle si activée, y compris ancien profil, consentement, refus, déconnexion et export local indépendant.
+- [ ] Valider crédits, consentements, durée de conservation et erreurs, contraste, taille de texte, focus et états de chargement. Vérifier la nomenclature, les droits des affiches/vidéos et les licences des dépendances intégrées. [Licences et confidentialité](THIRD_PARTY_LICENSES.md)
+
+## Contrôles de préparation des stores
+
+- [ ] Vérifier les domaines détenus, le HTTPS, le support, l’identité d’éditeur, la classification d’âge, les déclarations DSA applicables, l’accessibilité et les textes FR/EN. Joindre des captures représentatives dont les visuels sont autorisés. Harmoniser le nom affiché, prix gratuit, absence d’achats intégrés, publicité et données réellement collectées. [App Review](https://developer.apple.com/app-store/review/guidelines/) · [Data safety](https://support.google.com/googleplay/android-developer/answer/10787469)
+- [ ] Réexaminer les niveaux SDK au jour du dépôt. Au 28 novembre 2026, la nouvelle application Google Play mobile doit cibler API 36, Android TV API 34. Le build Java cible API 34 et le prototype Android cible API 36 dans les essais. Pour Apple, les exigences actuelles indiquent Xcode 26 et SDK 26 minimum. Les builds simulateur constatés ne prouvent ni un archivage signé ni l’éligibilité au store. [Niveaux Google Play](https://developer.android.com/google/play/requirements/target-sdk) · [SDK Apple](https://developer.apple.com/news/upcoming-requirements/)
+- [ ] Vérifier Play App Signing, AAB et fichier séparé par variante si nécessaire, identités d’applications, certificats et OAuth. Contrôler les déclarations App Privacy, manifests et motifs de certaines API, droits du contenu et parcours de démo pour l’examen. Préparer une procédure de diagnostic et de retour arrière.
+- [ ] Pour un compte Play personnel soumis à la règle, prévoir le test fermé avec au moins 12 personnes inscrites en continu 14 jours. Préparer la validation Apple via appareils ou TestFlight seulement quand le compte, les budgets et l’autorisation sont réunis. L’inscription est distincte du prix gratuit utilisateur. [Test fermé Play](https://support.google.com/googleplay/android-developer/answer/14151465) · [Frais](COSTS.md)
+- [ ] Exiger une décision explicite de lancement après revue des preuves, signatures et coûts. La phase présente s’arrête à la préparation.
+
+[Politique de produit](PRODUCT_STRATEGY.md) · [Séquence des travaux](ROADMAP.md)
