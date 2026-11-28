@@ -1,31 +1,11 @@
+import {importBackup, type Criteria} from "./profiles.ts";
+
 export type Film = {id: number; title: string; overview: string; release_date: string; vote_average: number;
-  poster_path?: string; backdrop_path?: string; runtime?: number; director?: string; trailer?: string};
-const record = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
-const ids = (value: unknown) => Array.isArray(value) && value.every(x => Number.isInteger(x));
+  poster_path?: string; backdrop_path?: string; runtime?: number; director?: string; trailer?: string; genre_ids?: number[]};
 export function restoreBackup(input: string) {
-  if (input.length > 2 * 1024 * 1024) throw new Error("Sauvegarde trop volumineuse");
-  const x: unknown = JSON.parse(input);
-  if (!record(x) || x.app !== "fr.cinechoix" || x.version !== 1 || !record(x.filters) || !record(x.history))
-    throw new Error("Format CinéChoix v1 attendu");
-  const {filters, history} = x;
-  if (typeof filters.region !== "string" || !/^[A-Z]{2}$/.test(filters.region) ||
-      !ids(filters.providers) || !ids(filters.genres) ||
-      ![filters.runtime, filters.minYear, filters.maxYear].every(Number.isInteger) ||
-      !Array.isArray(history.entries) || !Number.isInteger(history.undoId))
-    throw new Error("Filtres ou historique invalides");
-  const seen = new Set<number>();
-  const excluded = new Set<number>();
-  for (const item of history.entries) {
-    if (!record(item) || typeof item.id !== "number" || !Number.isInteger(item.id) || item.id <= 0 ||
-        seen.has(item.id) || typeof item.title !== "string" || typeof item.liked !== "boolean" ||
-        !["", "seen", "rejected"].includes(String(item.status))) throw new Error("Entrée invalide");
-    seen.add(item.id);
-    if(item.liked || item.status==="seen" || item.status==="rejected")excluded.add(item.id);
-  }
-  return {region: filters.region, providers: filters.providers as number[], genres: filters.genres as number[],
-    runtime: filters.runtime as number, minYear: filters.minYear as number, maxYear: filters.maxYear as number,
-    filmCount:seen.size,excluded};
+  const {criteria, history} = importBackup(input);
+  const excluded = new Set(history.entries.filter(entry => entry.liked || entry.status !== "").map(entry => entry.id));
+  return {...criteria, filmCount: history.entries.length, excluded};
 }
 
 export function readBackup(input: string) {
@@ -33,7 +13,7 @@ export function readBackup(input: string) {
   return {region:data.region,platforms:data.providers.length,films:data.filmCount};
 }
 
-export function discoverRoute(data?: ReturnType<typeof restoreBackup>, language:"fr"|"en"="fr") {
+export function discoverRoute(data?: Criteria, language:"fr"|"en"="fr") {
   const query=new URLSearchParams({language:language==="fr"?"fr-FR":"en-US",include_adult:"false",sort_by:"popularity.desc"});
   if(data){
     const providers=data.providers.filter(id=>id>0);

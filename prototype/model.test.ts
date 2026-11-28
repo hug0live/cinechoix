@@ -2,6 +2,9 @@ import assert from "node:assert/strict";
 import {test} from "node:test";
 import {discoverRoute, mergeQueue, readBackup, restoreBackup} from "./model.ts";
 import {copy, demoFilm, requestError, storedLanguage, trailerFor} from "./presentation.ts";
+import {activeProfile, classifyFilm, createProfile, decodeProfiles, encodeProfiles, excludedFilms,
+  exportBackup, importBackup, initialProfiles, selectProfile, setFavorite, undoClassification,
+  updateProfile} from "./profiles.ts";
 
 const backup = {app:"fr.cinechoix", version:1, filters:{region:"FR", runtime:0, minYear:0, maxYear:0, providers:[8], genres:[]},
   history:{entries:[{id:42,title:"Exemple",status:"seen",liked:true}],undoId:0,undoEntry:null}};
@@ -91,4 +94,80 @@ test("restaure la langue choisie et utilise le français en première installati
   assert.equal(storedLanguage("fr"),"fr");
   assert.equal(storedLanguage(undefined),"fr");
   assert.equal(storedLanguage("damaged"),"fr");
+});
+
+test("isole les profils et retrouve le profil actif, les favoris et les critères après relecture", () => {
+  const family = initialProfiles();
+  const second = createProfile(family, "  E\u0301lodie  ");
+  const profile = activeProfile(second);
+  assert.equal(profile.name, "Élodie");
+  assert.throws(() => createProfile(second, "éLODIE"));
+  assert.throws(() => createProfile(second, "Deux\nlignes"));
+  const history = setFavorite(profile.history, {id: 42, title: "Favori", genre_ids: [18]}, true);
+  const criteria = {...profile.criteria, region: "BE", genres: [18]};
+  const saved = updateProfile(second, profile.id, {history, criteria});
+  const restored = decodeProfiles(encodeProfiles(saved));
+  assert.equal(activeProfile(restored).id, profile.id);
+  assert.equal(activeProfile(restored).criteria.region, "BE");
+  assert.deepEqual(activeProfile(restored).history.entries, [
+    {id: 42, title: "Favori", status: "", liked: true, disliked: false, genres: [18]},
+  ]);
+  assert.equal(activeProfile(selectProfile(restored, "default")).criteria.region, "FR");
+  assert.deepEqual(activeProfile(selectProfile(restored, "default")).history.entries, []);
+});
+
+test("l’annulation restaure le classement, l’avis et les genres précédents", () => {
+  const history = activeProfile(initialProfiles()).history;
+  const film = {id: 42, title: "Exemple", genre_ids: [18]};
+  const disliked = classifyFilm(history, film, "seen", false);
+  const rejected = classifyFilm(disliked, {...film, genre_ids: [16]}, "rejected");
+  assert.deepEqual([...excludedFilms(rejected)], [42]);
+  const restored = undoClassification(rejected);
+  assert.deepEqual(restored.entries, [{id: 42, title: "Exemple", status: "seen",
+    liked: false, disliked: true, genres: [18]}]);
+  assert.equal(restored.undoId, 0);
+  assert.deepEqual(undoClassification(restored), restored);
+  const liked = setFavorite(restored, film, true);
+  assert.equal(liked.entries[0].disliked, false);
+  assert.deepEqual(setFavorite(liked, film, false).entries[0], {...restored.entries[0], disliked: false});
+});
+
+test("l’archive Java conserve les données et l’annulation, écarte secrets et films de démonstration", async () => {
+  const {readFile} = await import("node:fs/promises");
+  const {URL: NodeURL} = await import("node:url");
+  const fixture = JSON.parse(await readFile(new NodeURL("./fixtures/java-backup-v1.json", import.meta.url), "utf8"));
+  const loaded = importBackup(JSON.stringify({...fixture, tmdbToken: "secret-synthetique"}));
+  assert.deepEqual(loaded.history.entries, [
+    {id: 550, title: "Film de test", status: "seen", liked: false, disliked: false, genres: []},
+  ]);
+  assert.deepEqual(undoClassification(loaded.history).entries, []);
+  const demo = {id: 3_000_000_001, title: "Démo"};
+  const history = setFavorite(loaded.history, demo, true);
+  const profile = {...activeProfile(initialProfiles()), ...loaded, history, tmdbToken: "secret-synthetique"};
+  const encoded = exportBackup(profile);
+  assert.deepEqual(JSON.parse(encoded), fixture);
+  assert.deepEqual(importBackup(encoded), loaded);
+  const reviewDemo = exportBackup({...profile, history: classifyFilm(history, demo, "seen")});
+  assert.equal(importBackup(reviewDemo).history.undoId, 0);
+  const stored = encodeProfiles({activeId: "default", profiles: [profile]});
+  assert.doesNotMatch(stored, /secret-synthetique/);
+  assert.equal(activeProfile(decodeProfiles(stored)).history.entries[1].id, demo.id);
+});
+
+test("l’import refuse les critères, avis, annulations, tailles et profondeurs non conformes", () => {
+  const invalid = [
+    {...backup, filters: {...backup.filters, providers: [42]}},
+    {...backup, filters: {...backup.filters, genres: [18, 18]}},
+    {...backup, filters: {...backup.filters, runtime: 1441}},
+    {...backup, filters: {...backup.filters, minYear: 2025, maxYear: 2000}},
+    {...backup, history: {...backup.history, undoId: 43}},
+    {...backup, history: {...backup.history, entries: [{...backup.history.entries[0], disliked: true}]}},
+    {...backup, history: {...backup.history, entries: [backup.history.entries[0], backup.history.entries[0]]}},
+    {...backup, extra: "é".repeat(1024 * 1024)},
+  ];
+  assert.doesNotThrow(() => importBackup(JSON.stringify({...backup, extra: "a[\\\"{}"})));
+  for (const value of invalid) assert.throws(() => importBackup(JSON.stringify(value)));
+  const nested = `${"[".repeat(32)}null${"]".repeat(32)}`;
+  assert.throws(() => importBackup(JSON.stringify(backup).replace(/}$/, `,"extra":${nested}}`)));
+  assert.throws(() => importBackup(JSON.stringify(backup).replace(/}$/, `,"extra":${nested},"extra":0}`)));
 });
