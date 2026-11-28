@@ -7,17 +7,20 @@ constituent le périmètre public. Le build tvOS reste vérifié en CI.
 
 ## Exécuter sur le matériel
 
-Se placer dans `prototype/`. Utiliser les numéros affichés par ADB plutôt qu’un
-appareil sélectionné par défaut, et attendre que la TV soit disponible.
+Se placer dans `prototype/`. Relever les numéros d’appareil dans ADB et
+attendre que la TV soit disponible. Les APK de la révision `f0def29`
+sont dans `artifacts/phase3/latest/`. La première séance physique utilise
+les APK de `880d6dd` et le même chemin lecteur sur Android.
 
 ```bash
 rtk adb devices -l
-rtk adb -s SERIAL_TV install -r artifacts/phase3/cinechoix-prototype-tv-arm.apk
-rtk adb -s SERIAL_PHONE install -r artifacts/phase3/cinechoix-prototype-mobile-arm.apk
+rtk adb -s SERIAL_TV install -r artifacts/phase3/latest/cinechoix-prototype-tv-arm.apk
+rtk adb -s SERIAL_PHONE install -r artifacts/phase3/latest/cinechoix-prototype-mobile-arm.apk
 rtk python3 benchmark-android.py SERIAL_TV --runs 5
 rtk python3 benchmark-android.py SERIAL_PHONE --prototype fr.cinechoix.prototype --runs 5
 rtk python3 smoke-android.py SERIAL_TV tv artifacts/phase3/tv --physical --soak-seconds 1800
 rtk python3 smoke-android.py SERIAL_PHONE mobile artifacts/phase3/mobile --physical --soak-seconds 1800
+rtk python3 smoke-android.py SERIAL_PHONE mobile artifacts/phase3/youtube --physical --youtube-trials 10
 ```
 
 ### Comparaison contrôlée
@@ -53,11 +56,12 @@ Ne pas déduire ce délai du percentile de rendu ou d’un sondage UIAutomator.
 
 ### Lecteur et applications externes
 
-Le prototype affiche le temps entre la demande d’ouverture et le premier
+Le prototype Android affiche le temps entre la demande d’ouverture et le premier
 événement officiel `PLAYING`. Il compte les échanges WebView et IFrame. Il
 ne mesure pas le premier pixel physique. Répéter dix fois par condition et
 noter séparément erreurs, demande de connexion, publicité ou autoplay
-bloqué. Sur le même clip, employer la capture optique pour comparer Java et
+bloqué. La sonde Android relève aussi le PSS et le nombre de WebView
+trois secondes après chaque fermeture. Sur le même clip, employer la capture optique pour comparer Java et
 RN jusqu’au premier pixel. Le lecteur s’ouvre sur action utilisateur, reste
 visible et conserve ses commandes. Aucun flux YouTube n’est téléchargé ou
 préchargé par l’application.
@@ -70,9 +74,8 @@ et le paquet TV `com.amazon.amazonvideo.livingroom`. Consigner le paquet
 au premier plan, l’arrivée sur la fiche du titre, une éventuelle demande de
 connexion et la lecture comme quatre observations distinctes. Refaire pour
 Netflix et les autres fournisseurs installés. Pour tester Android mobile,
-adapter les paquets au téléphone. Le prototype comporte un bouton d’ouverture de Netflix,
-tandis que l’intégration multi-fournisseur et la sélection par film restent
-dans la matrice de port.
+adapter les paquets au téléphone. Le prototype comporte un bouton d’ouverture de Netflix. La matrice de port
+couvre l’intégration multi-fournisseur et la sélection par film.
 
 ### Restauration Drive
 
@@ -88,3 +91,19 @@ sauvegarde dans un profil vierge, retrouver les filtres et avis puis lancer
 un appel TMDB. Vérifier avec le même projet OAuth que les fichiers Java et
 leurs métadonnées sont visibles. Les identifiants, secrets et sauvegardes
 restent locaux.
+
+## Résultats observés
+
+| Essai | Statut | Preuve ou limite |
+|---|---|---|
+| Installation Philips ARM 32 bits | Réussi | ADB a installé l’APK Release de `880d6dd`. Les paquets `fr.cinechoix` et `fr.cinechoix.prototype.tv` coexistent. L’installation a réussi en veille, puis le prototype a démarré quand la TV était disponible. |
+| Installation smartphone physique | Non exécuté | Aucun téléphone physique n’était connecté à ADB. L’APK Release est fourni avec les deux ABI ARM. |
+| Comparaison Java/RN à contenu identique sur matériel | Non exécuté | Aucun parcours interactif n’a été exécuté sur la Philips en veille. Les chiffres de phase 2 restent ceux d’émulateurs sur des écrans initiaux différents. |
+| Latence YouTube officielle Android mobile | Réussi sur émulateur | Dix lectures du même clip. Premier essai 10 915 ms. Neuf essais suivants entre 1 518 ms et 4 256 ms, médiane 2 114 ms. Mesure de demande → événement `PLAYING`. Mesure optique et téléphone physique à faire. |
+| Prime Video sur Philips | Partiel | Le lien ciblé a ouvert Prime Video en 942 ms selon `am start -W`. Le paquet Prime était au premier plan après 9 secondes. Le titre n’était pas visible dans l’arbre d’accessibilité. [Film utilisé](https://www.primevideo.com/detail/0L8V88NU7CFYRKM857QDN2O5B4) |
+| Google Drive | Partiel | Le service a émis un code d’appareil. Le dernier code a expiré avant l’obtention d’un jeton. La lecture et la restauration d’une sauvegarde Drive réelle restent à vérifier. |
+| Dépendances | Réussi | Audit npm passé de 13 alertes à zéro. Les deux APK ARM ont compilé avec les overrides, ainsi que les deux cibles Apple sur macOS. [Détail](npm-cinechoix-2.md) |
+| XCTest et lecteur local Apple | Réussi | Les parcours iPhone et tvOS passent sur deux révisions après suppression du double lancement par `simctl` puis XCTest. Sur la dernière révision, le clip local atteint la première image en 1 087 ms sur iPhone et 1 092 ms sur tvOS. [Dernière CI macOS](https://github.com/hug0live/cinechoix/actions/runs/46131320764) |
+| Lecture YouTube officielle sur iOS | Partiel | Ouverture de la WebView et retour vérifiés en CI. Le lecteur avec événements est resté blanc. Le lecteur intégré direct de la dernière révision affiche la demande de connexion YouTube sur le simulateur distant. Lecture et latence restent à vérifier sur iPhone et iPad physiques. [Documentation WebView](https://github.com/react-native-webview/react-native-webview/blob/master/docs/Reference.md#source) |
+| Endurance de l’émulateur Android TV | Réussi | 50 titres et cinq fiches d’avance vérifiés avec le même PID. 1 802 secondes cumulées sur l’horloge monotone, avec une suspension du PC entre deux points. PSS de départ 79 425 Kio, PSS final 78 845 Kio. |
+| Endurance de la Philips | En cours | Parcours de 30 minutes et 50 changements sur la TV physique lancé le 28 novembre. |

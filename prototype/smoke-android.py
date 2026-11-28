@@ -67,14 +67,19 @@ def advance():
         tap(find("Film suivant"))
 
 
-def memory_sample(started, transitions):
+def memory_snapshot():
     report = run("shell", "dumpsys", "meminfo", package).decode()
     match = re.search(r"TOTAL PSS:\s*(\d+)", report) or re.search(r"^\s*TOTAL\s+(\d+)", report, re.M)
     if not match:
         raise RuntimeError("PSS introuvable")
+    webviews = re.search(r"WebViews:\s*(\d+)", report)
+    return {"pss_kib": int(match[1]), "webviews": int(webviews[1]) if webviews else None}
+
+
+def memory_sample(started, transitions):
     pid = run("shell", "pidof", package).decode().strip()
     print(json.dumps({"elapsed_s": round(time.monotonic() - started, 2),
-                      "transitions": transitions, "pss_kib": int(match[1]), "pid": pid}), flush=True)
+                      "transitions": transitions, **memory_snapshot(), "pid": pid}), flush=True)
     return pid
 
 
@@ -100,6 +105,7 @@ def soak(seconds):
 
 
 def youtube_trials(count):
+    print(json.dumps({"phase": "before", **memory_snapshot()}), flush=True)
     size = run("shell", "wm", "size").decode()
     width, height = map(int, re.findall(r"(\d+)x(\d+)", size)[-1])
     for attempt in range(1, count + 1):
@@ -121,12 +127,14 @@ def youtube_trials(count):
                 outcome = status
                 break
         value = re.search(r"(\d+) ms$", outcome)
-        print(json.dumps({"attempt": attempt, "outcome": outcome,
-                          "playing_ms": int(value[1]) if value else None}, ensure_ascii=False), flush=True)
         if attempt == 1 or not value:
             screenshot(f"youtube-{attempt}")
         key(4)
         find("Big Buck Bunny")
+        time.sleep(3)
+        print(json.dumps({"attempt": attempt, "outcome": outcome,
+                          "playing_ms": int(value[1]) if value else None,
+                          "after_close": memory_snapshot()}, ensure_ascii=False), flush=True)
         if not value:
             break
 

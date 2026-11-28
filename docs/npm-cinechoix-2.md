@@ -22,6 +22,6 @@ rtk npm run check
 rtk npm test
 ```
 
-La réinstallation propre, les deux audits, TypeScript et les six tests métier sont passés. La génération Expo et l’export Metro ont réussi sur Android mobile, Android TV, iOS et tvOS. Les projets Xcode générés ciblent iPhone/iPad (`1,2`) et Apple TV (`3`). La CI macOS reste la preuve du build natif et de l’exécution sur les simulateurs Apple.
+La réinstallation propre, les deux audits, TypeScript et les six tests métier sont passés. La génération Expo et l’export Metro ont réussi sur Android mobile, Android TV, iOS et tvOS. Les deux APK Android Release intègrent `armeabi-v7a` et `arm64-v8a`. Leurs cartes source Metro ne contiennent aucun des trois modules corrigés. Les projets Xcode générés ciblent iPhone/iPad (`1,2`) et Apple TV (`3`). La CI macOS reste la preuve du build natif et de l’exécution sur les simulateurs Apple.
 
 Lors de la prochaine mise à jour Expo, retirer chaque override que le paquet parent rend superflu. Après toute modification du lock, reproduire les deux audits, les quatre builds et les parcours TV et mobile avant distribution.
