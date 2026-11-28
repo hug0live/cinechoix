@@ -29,10 +29,15 @@ export function YouTube({id, requestedAt}: {id:string; requestedAt:number}) {
   if(!supportsYouTube || !/^[A-Za-z0-9_-]{11}$/.test(id))return <Text>Lecteur YouTube indisponible sur cette cible.</Text>;
   const {WebView}=require("react-native-webview") as typeof import("react-native-webview");
   const origin=Platform.isTV?"https://fr.cinechoix.prototype.tv":"https://fr.cinechoix.prototype";
+  const measuresPlayback=Platform.OS==="android";
+  // shortcut: iOS uses the direct embed until the instrumented page is validated on an iPhone.
+  const source=measuresPlayback
+    ? {html:playerPage(id,origin),baseUrl:origin+"/"}
+    : {uri:`https://www.youtube.com/embed/${id}?autoplay=1&playsinline=1`,headers:{Referer:origin+"/"}};
   return <View style={{flex:1}}>
     <View style={{flex:1}} onLayout={({nativeEvent:{layout}})=>setVisible(layout.width>=200 && layout.height>=200)}>
       {visible && <WebView
-        source={{html:playerPage(id,origin),baseUrl:origin+"/"}}
+        source={source}
         onMessage={({nativeEvent:{data}})=>{
           if(played.current)return;
           if(data==="playing"){
@@ -47,6 +52,6 @@ export function YouTube({id, requestedAt}: {id:string; requestedAt:number}) {
         allowsInlineMediaPlayback mediaPlaybackRequiresUserAction={false} allowsFullscreenVideo
         accessibilityLabel="Lecteur officiel YouTube" style={{flex:1}}/>}
     </View>
-    <Text style={{color:"#aebacb",paddingVertical:4}}>{status}</Text>
+    {measuresPlayback && <Text style={{color:"#aebacb",paddingVertical:4}}>{status}</Text>}
   </View>;
 }

@@ -11,7 +11,9 @@ parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("serial")
 parser.add_argument("target", choices=["tv", "mobile"])
 parser.add_argument("capture_prefix", nargs="?")
-parser.add_argument("--soak-seconds", type=int, help="50 transitions réparties sur cette durée")
+mode = parser.add_mutually_exclusive_group()
+mode.add_argument("--soak-seconds", type=int, help="50 transitions réparties sur cette durée")
+mode.add_argument("--youtube-trials", type=int, choices=range(1, 11), help="Essais du lecteur YouTube officiel")
 parser.add_argument("--physical", action="store_true", help="Appareil physique disponible pour le test")
 args = parser.parse_args()
 if not args.physical and not re.fullmatch(r"emulator-\d+", args.serial):
@@ -97,12 +99,47 @@ def soak(seconds):
     screenshot("soak-fin")
 
 
+def youtube_trials(count):
+    size = run("shell", "wm", "size").decode()
+    width, height = map(int, re.findall(r"(\d+)x(\d+)", size)[-1])
+    for attempt in range(1, count + 1):
+        if target == "tv":
+            key(19)
+        else:
+            tap(find("Réglages"))
+        find("Réglages du prototype")
+        run("shell", "input", "swipe", str(width // 2), str(height * 4 // 5),
+            str(width // 2), str(height // 4), "400")
+        tap(find("Essayer le lecteur officiel YouTube"))
+        deadline = time.monotonic() + 35
+        outcome = "aucun événement PLAYING dans le délai"
+        prefixes = ("YouTube en lecture", "Erreur du lecteur YouTube", "Lecture automatique refusée")
+        while time.monotonic() < deadline:
+            status = next((n.get("text", "") for n in tree()
+                           if n.get("text", "").startswith(prefixes)), None)
+            if status:
+                outcome = status
+                break
+        value = re.search(r"(\d+) ms$", outcome)
+        print(json.dumps({"attempt": attempt, "outcome": outcome,
+                          "playing_ms": int(value[1]) if value else None}, ensure_ascii=False), flush=True)
+        if attempt == 1 or not value:
+            screenshot(f"youtube-{attempt}")
+        key(4)
+        find("Big Buck Bunny")
+        if not value:
+            break
+
+
 run("shell", "am", "force-stop", package)
 run("shell", "am", "start", "-W", "-n", f"{package}/.MainActivity")
 find("Big Buck Bunny")
 find("5 fiche(s) d’avance")
 if args.soak_seconds:
     soak(args.soak_seconds)
+    raise SystemExit(0)
+if args.youtube_trials:
+    youtube_trials(args.youtube_trials)
     raise SystemExit(0)
 screenshot("fiche")
 if target == "tv":

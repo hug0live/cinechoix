@@ -44,7 +44,7 @@ final class PrototypeUITests: XCTestCase {
     }
 
     #if os(iOS)
-    func testOfficialYouTubePlayer() {
+    func testYouTubeWebViewOpensAndReturns() {
         let app = XCUIApplication()
         app.launch()
         tapWhenReady(app.buttons["Réglages"], timeout: 60)
