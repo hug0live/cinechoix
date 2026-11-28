@@ -1,10 +1,12 @@
-# CinéChoix
+# Cineligia
 
-## Projet Cineligia
+**Moins de recherche, plus de cinéma.** Cineligia, par Majoly, propose de découvrir un film à la fois sur téléviseur ou appareil mobile. La première version publique sera gratuite. Le projet est en développement.
 
-CinéChoix évolue vers **Cineligia**, par **Majoly**. Ce README décrit l’application Java de référence et ses parcours historiques.
+La version multiplateforme vit dans [`prototype/`](prototype/README.md). Elle utilise React Native TV, Expo et TypeScript. [Identité Contrechamp](BRAND_GUIDELINES.md) · [Comparaison avant/après](docs/VALIDATION_CONTRECHAMP.md) · [Feuille de route](ROADMAP.md)
 
-Pour la phase 1, commencer par [l’audit](AUDIT.md), la [stratégie produit](PRODUCT_STRATEGY.md) et la [feuille de route](ROADMAP.md). Les preuves des essais multiplateformes restent dans le [rapport du prototype](prototype/PHASE2.md) et les [mesures physiques](docs/validation-cinechoix-2.md).
+## Application Java de référence · CinéChoix
+
+Les fonctions et captures ci-dessous documentent la version Java historique. La [matrice de migration](docs/migration-cinechoix-2.md) suit leur disponibilité dans Cineligia.
 
 Application personnelle Android TV, en français : un seul film à la fois, selon
 vos plateformes et vos goûts. Compatible Android 8 (API 26) et plus récent.

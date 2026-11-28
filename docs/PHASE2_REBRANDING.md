@@ -1,5 +1,7 @@
 # Cineligia · Phase 2
 
+**Décision ultérieure.** La direction C · Contrechamp a été retenue et intégrée. Voir la [charte actuelle](../BRAND_GUIDELINES.md) et la [validation sur émulateurs](VALIDATION_CONTRECHAMP.md). Ce document retrace la proposition soumise à validation.
+
 Travail issu de `5f39f7d` sur `rebrand/cineligia`. L’application et le prototype utilisent leur identité existante pendant la sélection graphique. La correction des sauvegardes est indépendante du choix de marque.
 
 ## Choisir l’identité

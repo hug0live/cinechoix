@@ -1,4 +1,6 @@
-# Prototype CinéChoix · Expo et React Native TV
+# Cineligia · Expo et React Native TV
+
+Direction Contrechamp, par Majoly. La [validation du rebranding](../docs/VALIDATION_CONTRECHAMP.md) rassemble les captures et les essais Android. Les sections de bilan ci-dessous décrivent les étapes historiques.
 
 Ce sous-projet utilise un identifiant distinct sur chaque cible. Il ne remplace pas
 l’application Android existante. La même fiche TypeScript est utilisée sur les
