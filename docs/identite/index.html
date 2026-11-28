@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cineligia · Propositions d’identité</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#eeece7;color:#22201d;font:16px/1.45 system-ui,sans-serif}
+.page{max-width:1250px;margin:auto;padding:40px 32px}
+.mast{display:flex;justify-content:space-between;align-items:end;flex-wrap:wrap;gap:16px;margin-bottom:30px}
+.mast h1{margin:0;font-size:clamp(33px,5vw,56px);letter-spacing:-.07em;line-height:1}
+.mast p{margin:8px 0 0;color:#57534c}
+nav{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+nav a,nav button{color:inherit;border:1px solid #b0aaa1;border-radius:4px;background:none;padding:8px 11px;font:inherit;text-decoration:none}
+nav a:hover,nav button:hover{background:#fff}
+:focus-visible{outline:3px solid #415c78;outline-offset:3px}
+article{background:var(--paper);color:var(--ink);margin:0 0 35px;padding:28px;border:1px solid #cbc7be}
+.seuil{--paper:#f4eee5;--ink:#231c1f;--night:#24191e;--tone:#632641;--light:#edc9d7;--brand-font:"Bitstream Charter",Georgia,serif;--ui-font:system-ui,sans-serif}
+.cadence{--paper:#f3f1e4;--ink:#22221d;--night:#1d201b;--tone:#465019;--light:#dae59a;--brand-font:Lato,Arial,sans-serif;--ui-font:Lato,Arial,sans-serif}
+.contrechamp{--paper:#edf0ed;--ink:#202c39;--night:#182637;--tone:#33546e;--light:#bbd9e8;--brand-font:"Noto Sans","DejaVu Sans",sans-serif;--ui-font:"Noto Sans",system-ui,sans-serif}
+.brief{display:grid;grid-template-columns:1.15fr .85fr;gap:24px;align-items:start;padding-bottom:25px;border-bottom:1px solid #8886}
+.brief h2{font:600 24px/1.1 system-ui;margin:0 0 6px}
+.brief p{max-width:66ch;margin:0 0 15px;font-size:14px}
+.lockup,.signature{display:flex;align-items:center;gap:.38em;font-family:var(--brand-font);line-height:1;letter-spacing:-.055em}
+.lockup{font-size:clamp(41px,6vw,76px);margin:13px 0 5px;color:var(--tone);font-weight:600}
+.cadence .lockup,.cadence .signature{font-weight:800;letter-spacing:-.075em}
+.contrechamp .lockup,.contrechamp .signature{font-weight:650;letter-spacing:-.052em}
+.mark{position:relative;display:inline-block;flex:none;width:.82em;height:.82em;color:inherit}
+.mark i{display:block;position:absolute;inset:0;background:currentColor}
+.seuil .mark i:first-child{clip-path:polygon(13% 13%,76% 13%,76% 26%,27% 26%,27% 87%,13% 87%)}
+.seuil .mark i:nth-child(2){clip-path:polygon(40% 37%,88% 25%,88% 72%,40% 91%)}
+.cadence .mark i:first-child{clip-path:polygon(9% 15%,25% 15%,25% 81%,9% 81%)}
+.cadence .mark i:nth-child(2){clip-path:polygon(35% 36%,51% 36%,51% 91%,35% 91%)}
+.cadence .mark i:nth-child(3){clip-path:polygon(60% 12%,91% 12%,91% 27%,76% 27%,76% 91%,60% 91%)}
+.contrechamp .mark i:first-child{inset:9% 40% 22% 6%;border-radius:60% 0 0 60%;clip-path:polygon(0 0,100% 0,68% 100%,0 100%)}
+.contrechamp .mark i:nth-child(2){inset:22% 6% 9% 40%;border-radius:0 60% 60% 0;clip-path:polygon(32% 0,100% 0,100% 100%,0 100%)}
+.seuil .mark i:nth-child(3),.contrechamp .mark i:nth-child(3){display:none}
+.spec{display:grid;gap:11px;justify-items:start}
+.icons{display:flex;gap:12px}
+.icon{display:grid;place-items:center;width:61px;height:61px;border-radius:15px;border:1px solid #8886;font-size:42px}
+.icon.bright{color:var(--tone);background:var(--paper)}
+.icon.dim{color:var(--light);background:var(--night)}
+.swatches{display:flex;gap:8px;flex-wrap:wrap}
+.swatch{font:11px ui-monospace,monospace}
+.swatch b{width:62px;height:27px;border:1px solid #8886;display:block;margin-bottom:3px}
+.type{font-size:13px;margin:0}
+.preview-grid{display:grid;grid-template-columns:minmax(0,1fr) 230px;gap:25px;align-items:start;padding-top:22px}
+figure{margin:0;min-width:0}
+figcaption{font-size:13px;margin-top:6px}
+.tv{container-type:inline-size;overflow:hidden;aspect-ratio:16/9;background:var(--night);color:#f9f5ee;padding:3.3%;display:grid;grid-template-rows:auto minmax(0,1fr) auto;gap:5%;font-family:var(--ui-font)}
+.signature{font-size:1.25em}
+.tv header,.phone header{display:flex;justify-content:space-between;align-items:center}
+.tv header{font-size:2.7cqw}
+.tv .film{display:grid;grid-template-columns:47% 53%;align-items:stretch;overflow:hidden}
+.tv .copy{align-self:center;padding-right:8%}
+.tv h3{font:600 6.8cqw/.96 var(--brand-font);letter-spacing:-.06em;margin:0 0 .27em}
+.tv .meta,.tv .synopsis{font-size:2.05cqw;max-width:28ch;margin:.45em 0}
+.tv .meta{color:var(--light)}
+.tv img{width:100%;height:100%;object-fit:cover;object-position:66% center}
+.actions{display:flex;justify-content:space-between;gap:.55em;align-items:center;font-size:1.85cqw}
+.actions span{white-space:nowrap;padding:.62em .65em}
+.actions .focus{background:var(--light);color:var(--night);outline:2px solid var(--light);outline-offset:3px;border-radius:2px;font-weight:750}
+.cadence .tv h3{font-weight:800;text-transform:uppercase;font-size:6.1cqw;line-height:1}
+.cadence .tv .meta{font-family:ui-monospace,monospace}
+.cadence .tv img{border-inline-start:4px solid var(--light)}
+.contrechamp .tv .film{grid-template-columns:45% 55%;gap:0}
+.contrechamp .tv img{border-radius:52% 0 0 52% / 13% 0 0 13%}
+.contrechamp .actions .focus{border-radius:40px}
+.phone{width:100%;border:5px solid var(--ink);border-radius:24px;overflow:hidden;padding:12px 10px;background:var(--paper);color:var(--ink);font-family:var(--ui-font)}
+.cadence .phone{background:var(--night);color:#f9f5ee}
+.phone header{padding:4px 0 12px;font-size:14px}
+.phone img{width:100%;height:136px;display:block;object-fit:cover;object-position:67% center}
+.contrechamp .phone img{border-radius:15px 15px 2px 2px}
+.phone h3{font:650 27px/.98 var(--brand-font);letter-spacing:-.06em;margin:11px 0 6px}
+.phone .meta{font-size:11px;margin:0}
+.phone .synopsis{font-size:12px;margin:7px 0 10px}
+.phone .tap{padding:5px 6px;font-size:11px;font-weight:700;border:1px solid var(--tone);display:block;text-align:center}
+.phone .tap.main{background:var(--tone);color:var(--paper)}
+.cadence .phone .tap{border-color:var(--light)}
+.cadence .phone .tap.main{background:var(--light);color:var(--night)}
+.phone .links{display:flex;justify-content:space-between;gap:5px;margin-top:8px;font-size:10px}
+.single .mast{margin-bottom:18px}.single .mast h1{font-size:33px}.single nav{display:none}.single .page{padding-top:20px}
+@media(max-width:760px){.page{padding:20px 12px}article{padding:15px}.brief{grid-template-columns:1fr}.preview-grid{grid-template-columns:minmax(0,1fr);gap:14px}.preview-grid figure:last-child{width:230px;max-width:100%;margin:0 auto}}
+</style>
+</head>
+<body>
+<main class="page">
+  <div class="mast">
+    <div><h1>Cineligia</h1><p id="tagline">Moins de recherche, plus de cinéma.</p></div>
+    <nav aria-label="Propositions"><a href="#seuil">Seuil</a><a href="#cadence">Cadence</a><a href="#contrechamp">Contrechamp</a><button type="button" id="language" lang="en">English</button></nav>
+  </div>
+  <div id="boards"></div>
+</main>
+<script>
+const variants = [
+  {id:"seuil", title:"Seuil", fr:"Deux plans dessinent une ouverture. L’empattement et le papier évoquent le titre imprimé d’un film. Le bordeaux guide le regard vers l’action principale.", en:"Two planes form an opening. Serif lettering and paper suggest a printed film title. Burgundy guides the eye to the primary action.", font:"Bitstream Charter / Georgia · System UI", palette:["#F4EEE5","#24191E","#632641","#EDC9D7"]},
+  {id:"cadence", title:"Cadence", fr:"Trois hauteurs donnent un rythme au geste de passer. La sans-serif dense et le vert sourd privilégient les décisions rapides, surtout à distance.", en:"Three rising measures give the next action a rhythm. Dense sans-serif lettering and muted green support quick decisions at a distance.", font:"Lato / Arial · chiffres monospace", palette:["#F3F1E4","#1D201B","#465019","#DAE59A"]},
+  {id:"contrechamp", title:"Contrechamp", fr:"Deux formes se répondent de part et d’autre de la coupe. La palette minérale et les arrondis modérés laissent l’image occuper le premier plan.", en:"Two shapes respond across a cut. Mineral tones and restrained curves give the film image the lead.", font:"Noto Sans / DejaVu Sans", palette:["#EDF0ED","#182637","#33546E","#BBD9E8"]}
+];
+const copy = {
+  fr:{tagline:"Moins de recherche, plus de cinéma.",film:"Le Passage des brumes",meta:"2026 · 1 h 38 · Mystère",synopsis:"Une femme revient sur la côte pour remettre une valise à un inconnu.",watch:"Regarder",trailer:"Bande-annonce",keep:"Conserver",next:"Suivant",settings:"Réglages",television:"Téléviseur · focus sur Regarder",phone:"Smartphone · portrait",studio:"par Majoly",credit:"Maquettes · film fictif"},
+  en:{tagline:"Less searching. More watching.",film:"Beyond the Mist",meta:"2026 · 1 h 38 · Mystery",synopsis:"A woman returns to the coast to deliver a case to a stranger.",watch:"Watch",trailer:"Trailer",keep:"Save",next:"Next",settings:"Settings",television:"TV · focus on Watch",phone:"Phone · portrait",studio:"by Majoly",credit:"Mockups · fictional film"}
+};
+const mark = '<span class="mark" aria-hidden="true"><i></i><i></i><i></i></span>';
+const signature = '<span class="signature">'+mark+'Cineligia</span>';
+const panel = new URLSearchParams(location.search).get("direction");
+let lang = new URLSearchParams(location.search).get("lang")==="en" ? "en" : "fr";
+function render(){
+  const t=copy[lang], photo='<img src="passage-des-brumes.png" alt="" />';
+  const info='<h3>'+t.film+'</h3><p class="meta">'+t.meta+'</p><p class="synopsis">'+t.synopsis+'</p>';
+  document.documentElement.lang=lang;
+  document.getElementById("tagline").textContent=t.tagline;
+  const button=document.getElementById("language"); button.textContent=lang==="fr"?"English":"Français";button.lang=lang==="fr"?"en":"fr";
+  document.body.classList.toggle("single",Boolean(panel));
+  document.getElementById("boards").innerHTML=variants.filter(v=>!panel || panel===v.id).map(v=>`
+    <article class="${v.id}" id="${v.id}">
+      <div class="brief">
+        <div><h2>${v.title}</h2><p>${v[lang]}</p><div class="lockup">${mark}Cineligia</div><small>${t.studio} · ${t.credit}</small></div>
+        <div class="spec"><div class="icons" aria-label="Icônes"><span class="icon bright">${mark}</span><span class="icon dim">${mark}</span></div>
+          <div class="swatches">${v.palette.map(c=>`<span class="swatch"><b style="background:${c}"></b>${c}</span>`).join("")}</div><p class="type">${v.font}</p></div>
+      </div>
+      <div class="preview-grid">
+        <figure><div class="tv"><header>${signature}<small>↑ ${t.settings}</small></header>
+          <div class="film"><div class="copy">${info}</div>${photo}</div>
+          <div class="actions"><span>↓ ${t.next}</span><span>${t.keep}</span><span>▶ ${t.trailer}</span><span class="focus">OK · ${t.watch}</span></div>
+        </div><figcaption>${t.television}</figcaption></figure>
+        <figure><div class="phone"><header>${signature}</header>${photo}${info}
+          <div class="tap main">${t.trailer} ▶</div><div class="links"><span>${t.next}</span><span>${t.keep}</span><span>${t.watch}</span></div>
+        </div><figcaption>${t.phone}</figcaption></figure>
+      </div>
+    </article>`).join("");
+}
+document.getElementById("language").addEventListener("click",()=>{lang=lang==="fr"?"en":"fr";render();});
+render();
+</script>
+</body>
+</html>

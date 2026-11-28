@@ -1,12 +1,14 @@
 # Stratégie produit · Cineligia
 
-**Cineligia**, par **Majoly**, aide à choisir un film sur les plateformes dont on dispose. Son nom associe cinéma à l’idée de choisir, inspirée du latin *eligere*. Slogan international **Less searching. More watching.** La séance commence par quelques propositions lisibles et finit par un choix assumé.
+**Cineligia**, par **Majoly**, aide à choisir un film sur les plateformes dont on dispose. Son nom associe cinéma à l’idée de choisir, inspirée du latin *eligere*. Slogans **Less searching. More watching.** et **Moins de recherche, plus de cinéma.** La séance présente un film à la fois et se termine par une décision explicite.
 
 ## Proposition et cible
 
 Cineligia s’adresse aux personnes qui hésitent entre plusieurs films au moment de regarder. Sur TV, la fiche est lisible à distance, navigable à la télécommande et utilisable sans perdre le focus au retour d’une bande-annonce. Sur mobile, le même parcours privilégie le toucher, la fiche en portrait et la recherche rapide. La recherche reste disponible lorsqu’un titre est déjà connu. La file en arrière-plan maintient la fluidité sans afficher simultanément des dizaines de propositions.
 
-Le lancement est gratuit et non commercial. L’ensemble du produit disponible est accessible gratuitement, sans achat, abonnement, affiliation rémunérée, paiement, écran Premium ni publicité rémunérée par Majoly. Les publicités éventuellement présentées par le lecteur officiel relèvent de son fournisseur. Les fonctions locales déjà utiles, dont favoris et profils lorsqu’ils sont repris, restent gratuites. [Périmètre gratuit](FEATURES_FREE.md)
+Le lancement est gratuit et non commercial, sans compte obligatoire, achat, abonnement, affiliation rémunérée, écran Premium, paywall ni publicité dans Cineligia. Les fonctions locales déjà utiles, dont favoris et profils lorsqu’ils sont repris, restent gratuites. [Périmètre gratuit](FEATURES_FREE.md)
+
+Le lecteur officiel peut afficher des annonces imposées par son fournisseur. Ses règles interdisent de les masquer, de les bloquer ou de les modifier. La promesse « aucune publicité » sur l’ensemble du parcours reste à valider avant publication. Si elle doit inclure tout lecteur intégré, il faut une source autorisée dont la lecture est sans annonces, et un état explicite lorsqu’une bande-annonce conforme est indisponible. [Règles du lecteur YouTube](https://developers.google.com/youtube/terms/developer-policies/) · [Décisions de phase 2](docs/PHASE2_REBRANDING.md)
 
 Le noyau est internationalisable. Le premier périmètre recommandé est FR et EN dans un petit nombre de territoires dont les offres et droits sont vérifiés. Langue de l’interface, pays du catalogue et langue des vidéos sont des paramètres distincts. Android TV, Google TV, Android mobile/tablette, iPhone et iPad constituent les cibles publiques. tvOS a son critère indépendant. Le Web arrive après la validation de l’usage natif.
 
