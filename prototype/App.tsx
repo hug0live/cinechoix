@@ -8,8 +8,9 @@ import {YouTube, supportsYouTube} from "./YouTube";
 import {openApplication} from "expo-intent-launcher";
 import {details, discoverRoute, driveDeviceCode, driveProbe, Film, image, mergeQueue, restoreBackup, tmdb} from "./model";
 
-import {colors, copy, Copy, demoFilm, Language, requestError} from "./presentation";
+import {colors, copy, Copy, demoFilm, Language, requestError, trailerFor} from "./presentation";
 import {styles} from "./styles";
+import {readLanguage, saveLanguage} from "./languagePreference";
 
 const tv = Platform.isTV;
 const {useTVEventHandler}=ReactNative as typeof ReactNative & {
@@ -33,14 +34,15 @@ function Signature(){
   </View>;
 }
 
-function Action({label, onPress, primary=false, preferred=false, focusable=true}: {
-  label:string;onPress:()=>void;primary?:boolean;preferred?:boolean;focusable?:boolean;
+function Action({label, onPress, primary=false, preferred=false, focusable=true, disabled=false}: {
+  label:string;onPress:()=>void;primary?:boolean;preferred?:boolean;focusable?:boolean;disabled?:boolean;
 }) {
   const [focused,setFocused] = useState(false);
-  return <Pressable accessibilityRole="button" accessibilityLabel={label} hasTVPreferredFocus={preferred} focusable={focusable}
+  return <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{disabled}} disabled={disabled}
+    hasTVPreferredFocus={preferred} focusable={focusable && !disabled}
     onFocus={()=>setFocused(true)} onBlur={()=>setFocused(false)} onPress={onPress}
     style={({pressed})=>[styles.button,primary && styles.primary,focused && styles.focus,pressed && styles.pressed]}>
-    <Text style={[styles.buttonText,primary && styles.primaryText,focused && styles.focusText]}>{label}</Text>
+    <Text style={[styles.buttonText,primary && styles.primaryText,focused && styles.focusText,disabled && styles.disabledText]}>{label}</Text>
   </Pressable>;
 }
 
@@ -72,7 +74,7 @@ function PreparedPlayer({onReady}: {onReady:(player:VideoPlayer|undefined)=>void
 }
 
 export default function App(){
-  const [lang,setLang]=useState<Language>("fr");
+  const [lang,setLang]=useState<Language>(readLanguage);
   const t=copy[lang];
   const {width,fontScale}=useWindowDimensions();
   const tablet=!tv && width>=720 && width/fontScale>=620;
@@ -166,10 +168,10 @@ export default function App(){
     }
   }
   function openYouTube(id:string){setYouTube({id,requestedAt:performance.now()});}
+  const trailer=trailerFor(film,live,supportsYouTube);
   function playTrailer(){
-    if(!live && film.id===1){setVideo(true);return;}
-    if(film.trailer && supportsYouTube)openYouTube(film.trailer);
-    else notify(c=>c.noneTrailer);
+    if(trailer?.type==="local")setVideo(true);
+    if(trailer?.type==="youtube")openYouTube(trailer.id);
   }
   useEffect(()=>{
     if(!tv || Platform.OS!=="android")return;
@@ -192,10 +194,11 @@ export default function App(){
     }
   });
 
-  const artwork=image(film.backdrop_path) || image(film.poster_path,"w500");
+  const backdrop=image(film.backdrop_path);
+  const artwork=backdrop || image(film.poster_path,"w500");
   const localArtwork=!live && film.id===1;
   const source=artwork?{uri:artwork}:localArtwork?require("./assets/big-buck-bunny.jpg"):null;
-  const hasTrailer=localArtwork || Boolean(film.trailer && supportsYouTube);
+
   const watchFocused=tv && !video && !youtube && !classification && !settings;
   const info=<View style={styles.info}>
     <Text accessibilityRole="header" style={styles.title}>{film.title}</Text>
@@ -206,12 +209,11 @@ export default function App(){
     </View>
     {film.director && <Text style={styles.meta}>{t.director} · {film.director}</Text>}
     <Text style={styles.overview} numberOfLines={tv?4:undefined}>{film.overview || t.noSynopsis}</Text>
-    {!hasTrailer && <Text style={styles.meta}>{t.noneTrailer}</Text>}
     {localArtwork && <Text style={styles.meta}>© Blender Foundation · CC BY 3.0</Text>}
   </View>;
   const actions=<View style={[styles.actions,!tv && styles.mobileActions]}>
     <Action label={tv?"OK  "+t.watch:t.open} onPress={()=>void openStreaming()} primary preferred={watchFocused}/>
-    {hasTrailer && <Action focusable={!tv} label={"▶  "+t.trailer} onPress={playTrailer}/>}
+    <Action disabled={!trailer} focusable={!tv} label={"▶  "+t.trailer} onPress={playTrailer}/>
     <Action focusable={!tv} label={tv?"↓  "+t.undecided:t.next} onPress={next}/>
     <Action focusable={!tv} label={(tv?"←  ":"")+t.seen} onPress={()=>setClassification("seen")}/>
     <Action focusable={!tv} label={(tv?"→  ":"")+t.rejected} onPress={()=>setClassification("rejected")}/>
@@ -221,8 +223,14 @@ export default function App(){
     {feedback("film")}
   </View>;
   const artworkView=source && <Image source={source} accessible={false}
-    style={tv?styles.poster:tablet?styles.tabletPoster:styles.mobilePoster} contentFit="cover"/>;
+    style={tv?styles.poster:tablet?styles.tabletPoster:styles.mobilePoster} contentFit={backdrop || localArtwork?"cover":"contain"}/>;
   function closeSettings(){setSettings(false);setAbout(false);}
+  function changeLanguage(){
+    const language=lang==="fr"?"en":"fr";
+    setLang(language);
+    try{saveLanguage(language);setNotice(undefined);}
+    catch{notify(c=>c.unsavedLanguage,"language");}
+  }
   const settingsBack=()=>{if(about)setAbout(false);else closeSettings();};
   return <InsetsView style={styles.safe}>
     <StatusBar barStyle={tv?"light-content":"dark-content"} hidden={tv}/>
@@ -274,8 +282,9 @@ export default function App(){
           </View>
           <Text style={styles.meta}>{t.language} · {lang==="fr"?"Français":"English"}</Text>
           <View style={styles.actions}>
-            <Action label={lang==="fr"?"English":"Français"} onPress={()=>setLang(lang==="fr"?"en":"fr")}/>
+            <Action label={lang==="fr"?"English":"Français"} onPress={changeLanguage}/>
           </View>
+          {feedback("language")}
           <View style={styles.section}>
             <Text accessibilityRole="header" style={styles.sectionTitle}>{t.players}</Text>
             {supportsYouTube?<Action label={t.testYoutube} onPress={()=>{closeSettings();openYouTube("YE7VzlLtp-4");}}/>:

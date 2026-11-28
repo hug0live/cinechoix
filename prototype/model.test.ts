@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
 import {discoverRoute, mergeQueue, readBackup, restoreBackup} from "./model.ts";
-import {copy, demoFilm, requestError} from "./presentation.ts";
+import {copy, demoFilm, requestError, storedLanguage, trailerFor} from "./presentation.ts";
 
 const backup = {app:"fr.cinechoix", version:1, filters:{region:"FR", runtime:0, minYear:0, maxYear:0, providers:[8], genres:[]},
   history:{entries:[{id:42,title:"Exemple",status:"seen",liked:true}],undoId:0,undoEntry:null}};
@@ -75,4 +75,20 @@ test("localise les fiches de démonstration et les erreurs sans modifier la rég
   const route=new URL(discoverRoute(restored,"en"),"https://example.invalid/");
   assert.equal(route.searchParams.get("language"),"en-US");
   assert.equal(route.searchParams.get("watch_region"),"FR");
+});
+
+test("garde la commande de lecture inerte quand une bande-annonce est indisponible", () => {
+  const film={id:1,title:"",overview:"",release_date:"",vote_average:0};
+  assert.deepEqual(trailerFor(film,false,false),{type:"local"});
+  assert.equal(trailerFor({...film,id:2},false,true),null);
+  assert.equal(trailerFor(film,true,true),null);
+  const youtube={...film,trailer:"0123456789A"};
+  assert.equal(trailerFor(youtube,true,false),null);
+  assert.deepEqual(trailerFor(youtube,true,true),{type:"youtube",id:"0123456789A"});
+});
+test("restaure la langue choisie et utilise le français en première installation", () => {
+  assert.equal(storedLanguage("en"),"en");
+  assert.equal(storedLanguage("fr"),"fr");
+  assert.equal(storedLanguage(undefined),"fr");
+  assert.equal(storedLanguage("damaged"),"fr");
 });

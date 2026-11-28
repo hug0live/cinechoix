@@ -8,7 +8,7 @@ export const copy = {
     language:"Langue de l’interface", back:"Retour à la fiche", backSettings:"Retour aux réglages", credits:"Crédits",
     watch:"Regarder", open:"Ouvrir Netflix", trailer:"Bande-annonce", next:"Film suivant", undecided:"Indécis",
     seen:"Déjà vu", rejected:"Pas intéressé", confirm:"Valider", cancel:"Annuler", director:"Réalisation",
-    noneTrailer:"Bande-annonce indisponible", noSynopsis:"Synopsis indisponible.", rating:"Note",
+    unsavedLanguage:"La langue a changé pour cette session. L’enregistrement a échoué.", noSynopsis:"Synopsis indisponible.", rating:"Note",
     ahead:(n:number)=>n+" fiche(s) d’avance", playing:"Vidéo en cours", firstFrame:"Premier rendu vidéo",
     preloaded:"préchargé", onDemand:"à la demande", videoError:"Lecture du clip impossible.",
     catalog:"Catalogue", token:"Jeton TMDB", tokenHint:"Jeton de lecture TMDB", reload:"Relancer TMDB", load:"Charger les films TMDB",
@@ -37,7 +37,7 @@ export const copy = {
     language:"Interface language", back:"Back to film", backSettings:"Back to settings", credits:"Credits",
     watch:"Watch", open:"Open Netflix", trailer:"Trailer", next:"Next movie", undecided:"Undecided",
     seen:"Already seen", rejected:"Not interested", confirm:"Confirm", cancel:"Cancel", director:"Directed by",
-    noneTrailer:"Trailer unavailable", noSynopsis:"Synopsis unavailable.", rating:"Rating",
+    unsavedLanguage:"The language changed for this session. The preference could not be saved.", noSynopsis:"Synopsis unavailable.", rating:"Rating",
     ahead:(n:number)=>n+(n===1?" movie ahead":" movies ahead"), playing:"Video playing", firstFrame:"First video frame",
     preloaded:"preloaded", onDemand:"on demand", videoError:"Unable to play this clip.",
     catalog:"Catalogue", token:"TMDB token", tokenHint:"TMDB read access token", reload:"Retry TMDB", load:"Load movies from TMDB",
@@ -73,4 +73,14 @@ export function requestError(error:unknown,t:Copy) {
   if(value==="ID client OAuth Google attendu")return t.oauthError;
   if(/^(TMDB|Drive|Google OAuth) · HTTP \d{3}$/.test(value))return value;
   return t.failed;
+}
+
+export function trailerFor(film:Film, live:boolean, supportsYouTube:boolean) {
+  if(!live && film.id===1)return {type:"local"} as const;
+  if(supportsYouTube && film.trailer && /^[A-Za-z0-9_-]{11}$/.test(film.trailer))
+    return {type:"youtube",id:film.trailer} as const;
+  return null;
+}
+export function storedLanguage(value:unknown):Language {
+  return value==="en"?"en":"fr";
 }
