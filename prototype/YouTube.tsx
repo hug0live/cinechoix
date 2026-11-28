@@ -1,6 +1,8 @@
 import {useRef, useState} from "react";
 import {Platform, Text, View} from "react-native";
 
+import {colors, Copy} from "./presentation";
+
 export const supportsYouTube = !(Platform.OS === "ios" && Platform.isTV);
 
 function playerPage(id: string, origin: string) {
@@ -22,11 +24,11 @@ function playerPage(id: string, origin: string) {
     <script src="https://www.youtube.com/iframe_api"></script>`;
 }
 
-export function YouTube({id, requestedAt}: {id:string; requestedAt:number}) {
+export function YouTube({id, requestedAt,t}: {id:string; requestedAt:number;t:Copy}) {
   const [visible,setVisible]=useState(false);
-  const [status,setStatus]=useState("En attente du lecteur YouTube");
+  const [status,setStatus]=useState(t.ytWaiting);
   const played=useRef(false);
-  if(!supportsYouTube || !/^[A-Za-z0-9_-]{11}$/.test(id))return <Text>Lecteur YouTube indisponible sur cette cible.</Text>;
+  if(!supportsYouTube || !/^[A-Za-z0-9_-]{11}$/.test(id))return <Text style={{color:colors.ice}}>{t.ytUnavailable}</Text>;
   const {WebView}=require("react-native-webview") as typeof import("react-native-webview");
   const origin=Platform.isTV?"https://fr.cinechoix.prototype.tv":"https://fr.cinechoix.prototype";
   const measuresPlayback=Platform.OS==="android";
@@ -42,16 +44,17 @@ export function YouTube({id, requestedAt}: {id:string; requestedAt:number}) {
           if(played.current)return;
           if(data==="playing"){
             played.current=true;
-            setStatus(`YouTube en lecture · ${Math.round(performance.now()-requestedAt)} ms`);
+            setStatus(`${t.ytPlaying} · ${Math.round(performance.now()-requestedAt)} ms`);
           }else if(data==="blocked"){
-            setStatus("Lecture automatique refusée par le lecteur YouTube");
+            setStatus(t.ytBlocked);
           }else if(/^error:\d{1,3}$/.test(data)){
-            setStatus(`Erreur du lecteur YouTube · ${data.slice(6)}`);
+            setStatus(`${t.ytError} · ${data.slice(6)}`);
           }
         }}
+        onError={()=>setStatus(t.ytError)}
         allowsInlineMediaPlayback mediaPlaybackRequiresUserAction={false} allowsFullscreenVideo
-        accessibilityLabel="Lecteur officiel YouTube" style={{flex:1}}/>}
+        accessibilityLabel={t.ytPlayer} style={{flex:1}}/>}
     </View>
-    {measuresPlayback && <Text style={{color:"#aebacb",paddingVertical:4}}>{status}</Text>}
+    {measuresPlayback && <Text accessibilityLiveRegion="polite" style={{color:colors.ice,paddingVertical:4}}>{status}</Text>}
   </View>;
 }

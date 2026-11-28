@@ -1,6 +1,6 @@
 import {useEffect, useRef, useState} from "react";
 import * as ReactNative from "react-native";
-import {DeviceEventEmitter, Linking, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View} from "react-native";
+import {DeviceEventEmitter, Linking, Modal, Platform, Pressable, SafeAreaView, ScrollView, StatusBar, Text, TextInput, useWindowDimensions, View} from "react-native";
 import {useEvent} from "expo";
 import {Image} from "expo-image";
 import {useVideoPlayer, VideoView, VideoPlayer} from "expo-video";
@@ -8,20 +8,30 @@ import {YouTube, supportsYouTube} from "./YouTube";
 import {openApplication} from "expo-intent-launcher";
 import {details, discoverRoute, driveDeviceCode, driveProbe, Film, image, mergeQueue, restoreBackup, tmdb} from "./model";
 
+import {colors, copy, Copy, demoFilm, Language, requestError} from "./presentation";
+import {styles} from "./styles";
+
 const tv = Platform.isTV;
 const {useTVEventHandler}=ReactNative as typeof ReactNative & {
   useTVEventHandler: (handler: (event: {eventType:string;eventKeyAction?:number})=>void)=>void;
 };
-const accent = "#f0cc83";
+// The pinned RN TV release exposes Android window insets through this native view.
+const InsetsView: typeof SafeAreaView = Platform.OS==="android" && !tv
+  ? require("react-native/src/private/components/safeareaview/SafeAreaView_INTERNAL_DO_NOT_USE").default
+  : tv ? View : SafeAreaView;
+const mark = require("./assets/brand/mark.png");
 const trailerSource = require("./assets/big-buck-bunny-trailer.mp4");
-const demo: Film[] = [
-  {id:1,title:"Big Buck Bunny",release_date:"2008-01-01",runtime:10,director:"Sacha Goedegebure",vote_average:7.5,
-    backdrop_path:"",overview:"Un lapin géant et paisible se retrouve aux prises avec trois rongeurs malicieux."},
-  ...["La ville après minuit","Le dernier départ","Un été en montagne","Les chemins de traverse","Le grand large","Un retour inattendu",
-    ...Array.from({length:54}, (_, index) => `Film de test ${index+8}`)].map((title,index) => ({
-    id:index+2,title,release_date:"2024-01-01",vote_average:7.2,overview:"Fiche fictive pour vérifier le passage au film suivant."
-  }))
-];
+const demo: Film[] = Array.from({length:61},(_,i)=>({
+  id:i+1,title:"",overview:"",release_date:i===0?"2008-01-01":"2024-01-01",
+  vote_average:i===0?7.5:7.2,...(i===0?{director:"Sacha Goedegebure",runtime:10}:{})
+}));
+
+function Signature(){
+  return <View style={styles.signature}>
+    <Image source={mark} style={styles.mark} tintColor={tv?colors.ice:colors.slate} accessible={false} />
+    <Text style={styles.brand}>Cineligia</Text>
+  </View>;
+}
 
 function Action({label, onPress, primary=false, preferred=false, focusable=true}: {
   label:string;onPress:()=>void;primary?:boolean;preferred?:boolean;focusable?:boolean;
@@ -29,12 +39,12 @@ function Action({label, onPress, primary=false, preferred=false, focusable=true}
   const [focused,setFocused] = useState(false);
   return <Pressable accessibilityRole="button" accessibilityLabel={label} hasTVPreferredFocus={preferred} focusable={focusable}
     onFocus={()=>setFocused(true)} onBlur={()=>setFocused(false)} onPress={onPress}
-    style={({pressed})=>[styles.button,primary && styles.primary,focused && styles.focus,focused && primary && styles.primaryFocus,pressed && styles.pressed]}>
-    <Text style={[styles.buttonText,primary && styles.darkText]}>{label}</Text>
+    style={({pressed})=>[styles.button,primary && styles.primary,focused && styles.focus,pressed && styles.pressed]}>
+    <Text style={[styles.buttonText,primary && styles.primaryText,focused && styles.focusText]}>{label}</Text>
   </Pressable>;
 }
 
-function Trailer({close,prepared}: {close:()=>void;prepared?:VideoPlayer}) {
+function Trailer({close,prepared,t}: {close:()=>void;prepared?:VideoPlayer;t:Copy}) {
   const started=useRef(performance.now());
   const [firstFrame,setFirstFrame]=useState<number>();
   const coldPlayer=useVideoPlayer(prepared?null:trailerSource);
@@ -43,15 +53,15 @@ function Trailer({close,prepared}: {close:()=>void;prepared?:VideoPlayer}) {
     player.currentTime=0;player.play();
     if(prepared)return ()=>{try{prepared.pause();}catch{ /* Native player may already be released during shutdown. */ }};
   },[player,prepared]);
-  const {status,error}=useEvent(player,"statusChange",{status:player.status});
+  const {status}=useEvent(player,"statusChange",{status:player.status});
   const {isPlaying}=useEvent(player,"playingChange",{isPlaying:player.playing});
   return <Modal visible onRequestClose={close}>
-    <View style={styles.videoPage}>
+    <InsetsView style={[styles.safe,{backgroundColor:colors.night}]}><View style={styles.videoPage}>
       <VideoView player={player} style={styles.video} nativeControls contentFit="contain" onFirstFrameRender={()=>setFirstFrame(value=>value??Math.round(performance.now()-started.current))}/>
-      <Text style={styles.meta}>{status==="error"?error?.message:isPlaying?"Vidéo en cours":"© 2008 Blender Foundation · Big Buck Bunny · CC BY 3.0"}</Text>
-      {firstFrame!==undefined && <Text style={styles.meta}>Premier rendu vidéo : {firstFrame} ms · {prepared?"préchargé":"à la demande"}</Text>}
-      <Action label="Retour à la fiche" onPress={close} preferred={tv}/>
-    </View>
+      <Text style={styles.videoMeta} accessibilityLiveRegion="polite">{status==="error"?t.videoError:isPlaying?t.playing:"© 2008 Blender Foundation · Big Buck Bunny · CC BY 3.0"}</Text>
+      {firstFrame!==undefined && <Text style={styles.videoMeta}>{t.firstFrame} · {firstFrame} ms · {prepared?t.preloaded:t.onDemand}</Text>}
+      <Action label={t.back} onPress={close} preferred={tv} primary/>
+    </View></InsetsView>
   </Modal>;
 }
 
@@ -62,6 +72,11 @@ function PreparedPlayer({onReady}: {onReady:(player:VideoPlayer|undefined)=>void
 }
 
 export default function App(){
+  const [lang,setLang]=useState<Language>("fr");
+  const t=copy[lang];
+  const {width,fontScale}=useWindowDimensions();
+  const tablet=!tv && width>=720 && width/fontScale>=620;
+  const [about,setAbout]=useState(false);
   const [queue,setQueue]=useState(demo.slice(0,6));
   const [token,setToken]=useState("");
   const [live,setLive]=useState(false);
@@ -73,7 +88,10 @@ export default function App(){
   const [youtube,setYouTube]=useState<{id:string; requestedAt:number}|null>(null);
   const [classification,setClassification]=useState<"seen"|"rejected"|null>(null);
   const lastShortcut=useRef({type:"",at:0});
-  const [message,setMessage]=useState("");
+  const [notice,setNotice]=useState<{area:string;render:(t:Copy)=>string}>();
+  const notify=(render:(t:Copy)=>string,area="film")=>setNotice({area,render});
+  const feedback=(area:string)=>notice?.area===area &&
+    <Text style={styles.meta} accessibilityLiveRegion="polite">{notice.render(t)}</Text>;
   const [json,setJson]=useState("");
   const [googleClient,setGoogleClient]=useState("");
   const [driveToken,setDriveToken]=useState("");
@@ -83,7 +101,8 @@ export default function App(){
   const touched=useRef(new Set(demo.slice(0,6).map(f=>f.id)));
   const request=useRef<AbortController|null>(null);
   const lastMove=useRef(0);
-  const film=queue[0];
+  const catalogueLanguage=useRef<Language>("fr");
+  const film=live?queue[0]:demoFilm(queue[0],t);
   useEffect(()=>()=>request.current?.abort(),[]);
 
   useEffect(()=>{
@@ -99,7 +118,7 @@ export default function App(){
     const next=candidates.current.splice(0,missing).filter(f=>!touched.current.has(f.id));
     next.forEach(f=>touched.current.add(f.id));
     Promise.all(next.map(async f=>{
-      const card=await details(token,f,controller.signal).catch(()=>f);
+      const card=await details(token,f,controller.signal,catalogueLanguage.current).catch(()=>f);
       await Promise.all([image(card.poster_path,"w342"),image(card.backdrop_path)].filter(Boolean)
         .map(url=>Image.prefetch(url!).catch(()=>false)));
       return card;
@@ -114,25 +133,25 @@ export default function App(){
     const key=token.trim();
     request.current?.abort();loading.current=false;
     const controller=new AbortController();request.current=controller;
-    setBusy(true);setMessage("Chargement du catalogue…");
+    setBusy(true);notify(c=>c.loading,"catalogue");
     try{
-      const response=await tmdb(key,discoverRoute(backup),controller.signal);
+      const response=await tmdb(key,discoverRoute(backup,lang),controller.signal);
       const films=(response.results as Film[]).filter(f=>Number.isInteger(f.id)&&typeof f.title==="string"&&!backup?.excluded.has(f.id));
-      if(!films.length)throw new Error("Aucun film trouvé");
-      const cards=await Promise.all(films.slice(0,6).map(f=>details(key,f,controller.signal).catch(()=>f)));
+      if(!films.length){notify(c=>c.empty,"catalogue");return;}
+      const cards=await Promise.all(films.slice(0,6).map(f=>details(key,f,controller.signal,lang).catch(()=>f)));
       if(controller.signal.aborted)return;
       candidates.current=films.slice(6);
       touched.current=new Set(cards.map(f=>f.id));
-      setToken(key);setLive(true);setQueue(cards);setSettings(false);setMessage("Catalogue TMDB · non approuvé ni certifié par TMDB");
+      catalogueLanguage.current=lang;setToken(key);setLive(true);setQueue(cards);setSettings(false);setNotice(undefined);
       for(const card of cards)for(const url of [image(card.poster_path,"w342"),image(card.backdrop_path)])if(url)void Image.prefetch(url).catch(()=>false);
-    }catch(e){if(!controller.signal.aborted)setMessage(String(e));}
+    }catch(e){if(!controller.signal.aborted)notify(c=>requestError(e,c),"catalogue");}
     finally{if(!controller.signal.aborted)setBusy(false);}
   }
 
   function next(){
     if(Date.now()-lastMove.current<160)return;
     lastMove.current=Date.now();
-    if(queue.length===1){setMessage("File épuisée pour ce lot.");return;}
+    if(queue.length===1){notify(c=>c.end);return;}
     setQueue(current=>current.length>1?current.slice(1):current);
   }
   async function openStreaming(){
@@ -140,16 +159,17 @@ export default function App(){
       if(Platform.OS==="android"){
         openApplication(tv?"com.netflix.ninja":"com.netflix.mediaclient");
       }else{await Linking.openURL("https://www.netflix.com/browse");}
-      setMessage("Ouverture de Netflix demandée.");
+      notify(c=>c.requested);
     }catch{
-      try{await Linking.openURL("https://www.netflix.com/browse");}
-      catch{setMessage("Netflix ne peut pas être ouvert sur cet appareil.");}
+      try{await Linking.openURL("https://www.netflix.com/browse");notify(c=>c.requested);}
+      catch{notify(c=>c.unavailable);}
     }
   }
   function openYouTube(id:string){setYouTube({id,requestedAt:performance.now()});}
   function playTrailer(){
     if(!live && film.id===1){setVideo(true);return;}
     if(film.trailer && supportsYouTube)openYouTube(film.trailer);
+    else notify(c=>c.noneTrailer);
   }
   useEffect(()=>{
     if(!tv || Platform.OS!=="android")return;
@@ -172,120 +192,134 @@ export default function App(){
     }
   });
 
-  const backdrop=image(film.backdrop_path);
-  const poster=image(film.poster_path,"w342");
-  const demoArtwork=!live && film.id===1?require("./assets/big-buck-bunny.jpg"):null;
-  const backdropSource=backdrop?{uri:backdrop}:demoArtwork;
-  const posterSource=poster?{uri:poster}:demoArtwork;
-  const actions=<View style={[styles.actions,!tv && styles.mobileActions]}>
-    <Action focusable={!tv} label={tv?"←  Déjà vu":"Déjà vu"} onPress={()=>setClassification("seen")}/>
-    {tv && <Action focusable={false} label="↑  Réglages" onPress={()=>setSettings(true)}/>}
-    <Action focusable={!tv} label={tv?"↓  Indécis":"Film suivant"} onPress={next}/>
-    <Action focusable={!tv} label={tv?"→  Pas intéressé":"Pas intéressé"} onPress={()=>setClassification("rejected")}/>
-    <Action label={tv?"OK  Regarder":"Ouvrir Netflix"} onPress={()=>void openStreaming()} primary preferred={tv}/>
-    {((!live && film.id===1)||(film.trailer && supportsYouTube)) &&
-      <Action focusable={!tv} label="▶  Bande-annonce" onPress={playTrailer}/>}
-  </View>;
+  const artwork=image(film.backdrop_path) || image(film.poster_path,"w500");
+  const localArtwork=!live && film.id===1;
+  const source=artwork?{uri:artwork}:localArtwork?require("./assets/big-buck-bunny.jpg"):null;
+  const hasTrailer=localArtwork || Boolean(film.trailer && supportsYouTube);
+  const watchFocused=tv && !video && !youtube && !classification && !settings;
   const info=<View style={styles.info}>
-    <Text accessibilityRole="header" numberOfLines={tv?2:undefined} style={[styles.title,!tv && styles.mobileTitle]}>{film.title}</Text>
-    {film.director && <Text style={styles.meta}>Réalisation : {film.director}</Text>}
-    <Text style={styles.meta}>{film.release_date?.slice(0,4)}{film.runtime? `  ·  ${film.runtime} min`:""}</Text>
-    <View style={styles.rating}><Text style={styles.ratingText}>{film.vote_average?.toFixed(1).replace(".",",")}</Text></View>
-    <Text style={[styles.overview,!tv && styles.mobileOverview]} numberOfLines={tv?7:undefined}>{film.overview}</Text>
-    {demoArtwork && <Text style={styles.meta}>© 2008 Blender Foundation · CC BY 3.0</Text>}
-    <Text style={styles.meta} accessibilityLiveRegion="polite">{queue.length-1} fiche(s) d’avance{message? ` · ${message}`:""}</Text>
+    <Text accessibilityRole="header" style={styles.title}>{film.title}</Text>
+    <View style={styles.metadata}>
+      <Text style={styles.meta}>{[film.release_date?.slice(0,4),film.runtime && film.runtime+" min"].filter(Boolean).join("   ·   ")}</Text>
+      {typeof film.vote_average==="number" && <Text style={styles.rating}
+        accessibilityLabel={t.rating+" "+film.vote_average.toFixed(1)+" / 10"}>★ {film.vote_average.toFixed(1).replace(".",lang==="fr"?",":".")} / 10</Text>}
+    </View>
+    {film.director && <Text style={styles.meta}>{t.director} · {film.director}</Text>}
+    <Text style={styles.overview} numberOfLines={tv?4:undefined}>{film.overview || t.noSynopsis}</Text>
+    {!hasTrailer && <Text style={styles.meta}>{t.noneTrailer}</Text>}
+    {localArtwork && <Text style={styles.meta}>© Blender Foundation · CC BY 3.0</Text>}
   </View>;
-  return <View style={[styles.screen,!tv && styles.mobileScreen]}>
-    {backdropSource && <Image source={backdropSource} style={StyleSheet.absoluteFill} contentFit="cover"/>}
-    {backdropSource && <View style={[StyleSheet.absoluteFill,styles.scrim]}/>}
-    <View style={styles.header}><Text style={styles.brand}>▹  CINÉCHOIX</Text>
-      {tv?<Text style={styles.profile}>Famille  ●</Text>:<Action label="Réglages" onPress={()=>setSettings(true)}/>}</View>
-    {tv?<View style={styles.card}>{info}{posterSource && <Image source={posterSource} style={styles.poster} contentFit="contain"/>}</View>:
-      <ScrollView contentContainerStyle={styles.mobileCard}>{posterSource && <Image source={posterSource} style={styles.mobilePoster} contentFit="contain"/>}
-        {info}{actions}</ScrollView>}
-    {tv && actions}
+  const actions=<View style={[styles.actions,!tv && styles.mobileActions]}>
+    <Action label={tv?"OK  "+t.watch:t.open} onPress={()=>void openStreaming()} primary preferred={watchFocused}/>
+    {hasTrailer && <Action focusable={!tv} label={"▶  "+t.trailer} onPress={playTrailer}/>}
+    <Action focusable={!tv} label={tv?"↓  "+t.undecided:t.next} onPress={next}/>
+    <Action focusable={!tv} label={(tv?"←  ":"")+t.seen} onPress={()=>setClassification("seen")}/>
+    <Action focusable={!tv} label={(tv?"→  ":"")+t.rejected} onPress={()=>setClassification("rejected")}/>
+  </View>;
+  const footer=<View style={styles.footer}>
+    <Text style={styles.meta} accessibilityLiveRegion="polite">{t.ahead(queue.length-1)}</Text>
+    {feedback("film")}
+  </View>;
+  const artworkView=source && <Image source={source} accessible={false}
+    style={tv?styles.poster:tablet?styles.tabletPoster:styles.mobilePoster} contentFit="cover"/>;
+  function closeSettings(){setSettings(false);setAbout(false);}
+  const settingsBack=()=>{if(about)setAbout(false);else closeSettings();};
+  return <InsetsView style={styles.safe}>
+    <StatusBar barStyle={tv?"light-content":"dark-content"} hidden={tv}/>
+    <View style={styles.screen}>
+      <View style={styles.header}>
+        <Signature/>
+        <Action label={(tv?"↑  ":"")+t.settings} onPress={()=>setSettings(true)} focusable={!tv}/>
+      </View>
+      {tv?<><View style={styles.card}>{info}{artworkView}</View><View style={styles.toolbar}>{actions}{footer}</View></>:
+        <ScrollView contentContainerStyle={styles.mobileCard}>
+          {tablet?<View style={styles.tabletCard}>{artworkView}<View style={styles.tabletCopy}>{info}{actions}{footer}</View></View>:
+            <>{artworkView}{info}{actions}{footer}</>}
+        </ScrollView>}
+    </View>
     {preload && <PreparedPlayer onReady={setPrepared}/>}
-    {video && <Trailer close={()=>setVideo(false)} prepared={preload?prepared:undefined}/>}
+    {video && <Trailer close={()=>setVideo(false)} prepared={preload?prepared:undefined} t={t}/>}
     {youtube && <Modal visible onRequestClose={()=>setYouTube(null)}>
-      <View style={styles.videoPage}><YouTube id={youtube.id} requestedAt={youtube.requestedAt}/>
-        <Action label="Retour à la fiche" onPress={()=>setYouTube(null)}/></View>
+      <InsetsView style={[styles.safe,{backgroundColor:colors.night}]}><View style={styles.videoPage}>
+        <YouTube id={youtube.id} requestedAt={youtube.requestedAt} t={t}/>
+        <Action label={t.back} onPress={()=>setYouTube(null)} preferred={tv} primary/>
+      </View></InsetsView>
     </Modal>}
     {classification && <Modal visible onRequestClose={()=>setClassification(null)}>
-      <View style={[styles.settings,styles.settingsContent]}>
-        <Text style={styles.title}>{classification==="seen"?"Déjà vu":"Pas intéressé"}</Text>
-        <Text style={styles.meta}>{film.title}</Text>
-        <Action label="Valider" onPress={()=>{setClassification(null);next();}} preferred={tv}/>
-        <Action label="Annuler" onPress={()=>setClassification(null)}/>
-      </View>
+      <InsetsView style={styles.safe}><ScrollView contentContainerStyle={styles.settingsContent}>
+        <Text accessibilityRole="header" style={styles.title}>{classification==="seen"?t.seen:t.rejected}</Text>
+        <Text style={styles.overview}>{film.title}</Text>
+        <Action label={t.confirm} onPress={()=>{setClassification(null);next();}} preferred={tv} primary/>
+        <Action label={t.cancel} onPress={()=>setClassification(null)}/>
+      </ScrollView></InsetsView>
     </Modal>}
-    <Modal visible={settings} onRequestClose={()=>setSettings(false)}>
-      <ScrollView style={styles.settings} contentContainerStyle={styles.settingsContent}>
-        <Text style={styles.title}>Réglages du prototype</Text>
-        <Text style={styles.meta}>{tv?"Télévision":"Mobile"} · {Platform.OS}</Text>
-        <TextInput value={token} onChangeText={setToken} secureTextEntry autoCapitalize="none"
-          accessibilityLabel="Jeton TMDB" placeholder="Jeton de lecture TMDB" placeholderTextColor="#aebacb" style={styles.input}/>
-        <Action label={busy?"Relancer TMDB":"Charger les films TMDB"} onPress={()=>void loadCatalogue()}/>
-        <TextInput value={json} onChangeText={setJson} multiline accessibilityLabel="Sauvegarde JSON"
-          placeholder="Coller une sauvegarde JSON CinéChoix" placeholderTextColor="#aebacb" style={styles.input}/>
-        <Action label="Restaurer dans le prototype" onPress={()=>{
-          try{
-            const b=restoreBackup(json);setBackup(b);setJson("");
-            setMessage(`Sauvegarde v1 appliquée · ${b.region} · ${b.filmCount} films · ${b.providers.length} plateformes`);
-          }
-          catch(e){setMessage(String(e));}
-        }}/>
-        <TextInput value={googleClient} onChangeText={setGoogleClient} autoCapitalize="none"
-          accessibilityLabel="Client OAuth TV" placeholder="ID client Google OAuth TV" placeholderTextColor="#aebacb" style={styles.input}/>
-        <Action label="Tester le code Google pour TV" onPress={()=>
-          void driveDeviceCode(googleClient.trim()).then(code=>setMessage(`Google · ${code.url} · ${code.userCode}`))
-            .catch(e=>setMessage(String(e)))}/>
-        <TextInput value={driveToken} onChangeText={setDriveToken} secureTextEntry autoCapitalize="none"
-          accessibilityLabel="Jeton d’accès Drive temporaire" placeholder="Jeton d’accès Drive temporaire" placeholderTextColor="#aebacb" style={styles.input}/>
-        <Action label="Tester la lecture de Google Drive" onPress={()=>{
-          const value=driveToken.trim();setDriveToken("");
-          if(value)void driveProbe(value).then(count=>setMessage(`Drive · ${count} sauvegarde(s) dans cette page`)).catch(e=>setMessage(String(e)));
-        }}/>
-        <Action label={preload?"Désactiver le préchargement Blender":"Précharger le clip Blender"} onPress={()=>setPreload(!preload)}/>
-        {supportsYouTube && <Action label="Essayer le lecteur officiel YouTube" onPress={()=>{setSettings(false);openYouTube("YE7VzlLtp-4");}}/>}
-        <Text style={styles.meta}>{message}</Text>
-        <Action label="Retour à la fiche" onPress={()=>setSettings(false)} preferred={tv}/>
-      </ScrollView>
+    <Modal visible={settings} onRequestClose={settingsBack}>
+      <InsetsView style={styles.safe}>
+        {about?<ScrollView key="about" contentContainerStyle={styles.settingsContent}>
+          <Text accessibilityRole="header" style={styles.title}>{t.about}</Text>
+          <Signature/><Text style={styles.studio}>{t.studio}</Text>
+          <Text style={styles.overview}>{t.slogan}</Text>
+          <View style={styles.section}>
+            <Text accessibilityRole="header" style={styles.sectionTitle}>{t.data}</Text>
+            <Text style={styles.overview}>{t.tmdbCredit}</Text>
+            <Text accessibilityRole="header" style={styles.sectionTitle}>{t.videoCredit}</Text>
+            <Text style={styles.overview}>{t.blenderCredit}</Text>
+          </View>
+          <Action label={t.backSettings} onPress={()=>setAbout(false)} preferred={tv} primary/>
+        </ScrollView>:<ScrollView key="settings" contentContainerStyle={styles.settingsContent} keyboardShouldPersistTaps="handled">
+          <Text accessibilityRole="header" style={styles.title}>{t.settings}</Text>
+          <View style={styles.actions}>
+            <Action label={t.back} onPress={closeSettings} preferred={tv} primary/>
+            <Action label={t.about} onPress={()=>setAbout(true)}/>
+          </View>
+          <Text style={styles.meta}>{t.language} · {lang==="fr"?"Français":"English"}</Text>
+          <View style={styles.actions}>
+            <Action label={lang==="fr"?"English":"Français"} onPress={()=>setLang(lang==="fr"?"en":"fr")}/>
+          </View>
+          <View style={styles.section}>
+            <Text accessibilityRole="header" style={styles.sectionTitle}>{t.players}</Text>
+            {supportsYouTube?<Action label={t.testYoutube} onPress={()=>{closeSettings();openYouTube("YE7VzlLtp-4");}}/>:
+              <Text style={styles.meta}>{t.ytUnavailable}</Text>}
+            <Action label={preload?t.disablePreload:t.preload} onPress={()=>setPreload(!preload)}/>
+          </View>
+          <View style={styles.section}>
+            <Text accessibilityRole="header" style={styles.sectionTitle}>{t.catalog}</Text>
+            <TextInput value={token} onChangeText={setToken} secureTextEntry autoCapitalize="none"
+              accessibilityLabel={t.token} placeholder={t.tokenHint} placeholderTextColor={tv?colors.ice:colors.slate} style={styles.input}/>
+            <Action label={busy?t.reload:t.load} onPress={()=>void loadCatalogue()}/>
+            {feedback("catalogue")}
+          </View>
+          <View style={styles.section}>
+            <Text accessibilityRole="header" style={styles.sectionTitle}>{t.legacy}</Text>
+            <Text style={styles.overview}>{t.legacyInfo}</Text>
+            <TextInput value={json} onChangeText={setJson} multiline accessibilityLabel={t.json}
+              placeholder={t.paste} placeholderTextColor={tv?colors.ice:colors.slate} style={styles.input}/>
+            <Action label={t.restore} onPress={()=>{
+              try{
+                const b=restoreBackup(json);setBackup(b);setJson("");
+                notify(c=>c.applied(b.region,b.filmCount,b.providers.length),"backup");
+              }catch{notify(c=>c.invalidBackup,"backup");}
+            }}/>
+            {feedback("backup")}
+          </View>
+          <View style={styles.section}>
+            <Text accessibilityRole="header" style={styles.sectionTitle}>Google Drive</Text>
+            <TextInput value={googleClient} onChangeText={setGoogleClient} autoCapitalize="none"
+              accessibilityLabel={t.oauth} placeholder={t.oauth} placeholderTextColor={tv?colors.ice:colors.slate} style={styles.input}/>
+            <Action label={t.code} onPress={()=>
+              void driveDeviceCode(googleClient.trim()).then(code=>notify(()=>`Google · ${code.url} · ${code.userCode}`,"google"))
+                .catch(e=>notify(c=>requestError(e,c),"google"))}/>
+            {feedback("google")}
+            <TextInput value={driveToken} onChangeText={setDriveToken} secureTextEntry autoCapitalize="none"
+              accessibilityLabel={t.drive} placeholder={t.drive} placeholderTextColor={tv?colors.ice:colors.slate} style={styles.input}/>
+            <Action label={t.testDrive} onPress={()=>{
+              const value=driveToken.trim();setDriveToken("");
+              if(value)void driveProbe(value).then(count=>notify(c=>c.backups(count),"drive")).catch(e=>notify(c=>requestError(e,c),"drive"));
+            }}/>
+          </View>
+          {feedback("drive")}
+        </ScrollView>}
+      </InsetsView>
     </Modal>
-  </View>;
+  </InsetsView>;
 }
-
-const styles=StyleSheet.create({
-  screen:{flex:1,backgroundColor:"#101725",padding:36,gap:18},
-  mobileScreen:{paddingHorizontal:16,paddingTop:44,paddingBottom:12},
-  scrim:{backgroundColor:"#101725d9"},
-  header:{flexDirection:"row",justifyContent:"space-between",alignItems:"center"},
-  brand:{color:accent,fontSize:23,fontWeight:"800",letterSpacing:3},
-  profile:{color:"#aebacb",fontSize:16,backgroundColor:"#1b2638",paddingVertical:10,paddingHorizontal:14,borderRadius:23},
-  card:{flex:1,flexDirection:"row",gap:24,alignItems:"center"},
-  info:{flexShrink:1,flexGrow:1,gap:10},
-  title:{color:"#fff4eb",fontSize:42,fontWeight:"800"},
-  meta:{color:"#aebacb",fontSize:15},
-  rating:{width:52,height:52,borderRadius:26,borderWidth:4,borderColor:accent,alignItems:"center",justifyContent:"center"},
-  ratingText:{color:"#fff4eb",fontSize:18,fontWeight:"700"},
-  overview:{color:"#fff4eb",fontSize:22,lineHeight:29},
-  mobileTitle:{fontSize:32},
-  mobileOverview:{fontSize:17,lineHeight:24},
-  poster:{width:"24%",height:"95%",borderRadius:8},
-  mobileCard:{gap:18,paddingBottom:18},
-  mobilePoster:{width:"100%",height:250},
-  actions:{flexDirection:"row",justifyContent:"space-between",alignItems:"center",gap:6,padding:5,
-    backgroundColor:"#172234",borderRadius:18,borderColor:"#54627b",borderWidth:1},
-  mobileActions:{flexWrap:"wrap",justifyContent:"flex-start"},
-  button:{borderRadius:18,borderWidth:2,borderColor:"transparent",paddingHorizontal:12,paddingVertical:8},
-  buttonText:{fontWeight:"600",fontSize:15,color:"#fff4eb"},
-  primary:{backgroundColor:accent},
-  darkText:{color:"#101725"},
-  primaryFocus:{backgroundColor:accent,borderColor:"#fff4eb"},
-  focus:{borderColor:accent,backgroundColor:"#33435d"},
-  pressed:{opacity:.65},
-  input:{color:"#fff4eb",backgroundColor:"#202d42",fontSize:17,padding:12,borderRadius:10},
-  settings:{flex:1,backgroundColor:"#101725"},
-  settingsContent:{padding:28,gap:12},
-  videoPage:{flex:1,backgroundColor:"#101725",padding:16,gap:6},
-  video:{flex:1}
-});

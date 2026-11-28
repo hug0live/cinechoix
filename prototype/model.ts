@@ -33,8 +33,8 @@ export function readBackup(input: string) {
   return {region:data.region,platforms:data.providers.length,films:data.filmCount};
 }
 
-export function discoverRoute(data?: ReturnType<typeof restoreBackup>) {
-  const query=new URLSearchParams({language:"fr-FR",include_adult:"false",sort_by:"popularity.desc"});
+export function discoverRoute(data?: ReturnType<typeof restoreBackup>, language:"fr"|"en"="fr") {
+  const query=new URLSearchParams({language:language==="fr"?"fr-FR":"en-US",include_adult:"false",sort_by:"popularity.desc"});
   if(data){
     const providers=data.providers.filter(id=>id>0);
     if(providers.length){query.set("watch_region",data.region);query.set("with_watch_providers",providers.join("|"));}
@@ -58,8 +58,8 @@ export async function tmdb(token: string, route: string, signal: AbortSignal) {
   return response.json();
 }
 
-export async function details(token: string, film: Film, signal: AbortSignal): Promise<Film> {
-  const result = await tmdb(token, `movie/${film.id}?language=fr-FR&append_to_response=credits,videos&include_video_language=fr,en`, signal);
+export async function details(token: string, film: Film, signal: AbortSignal, language:"fr"|"en"="fr"): Promise<Film> {
+  const result = await tmdb(token, `movie/${film.id}?language=${language==="fr"?"fr-FR":"en-US"}&append_to_response=credits,videos&include_video_language=fr,en`, signal);
   const trailer = result.videos?.results?.find((video: {site: string; type: string; key: string}) =>
     video.site === "YouTube" && video.type === "Trailer" && /^[\w-]{11}$/.test(video.key));
   return {...film, ...result, director: result.credits?.crew?.find((person: {job: string}) => person.job === "Director")?.name,

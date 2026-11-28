@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
-import {mergeQueue, readBackup, restoreBackup} from "./model.ts";
+import {discoverRoute, mergeQueue, readBackup, restoreBackup} from "./model.ts";
+import {copy, demoFilm, requestError} from "./presentation.ts";
 
 const backup = {app:"fr.cinechoix", version:1, filters:{region:"FR", runtime:0, minYear:0, maxYear:0, providers:[8], genres:[]},
   history:{entries:[{id:42,title:"Exemple",status:"seen",liked:true}],undoId:0,undoEntry:null}};
@@ -61,4 +62,17 @@ test("importe une sauvegarde produite par l’encodeur Java", async () => {
   assert.equal(data.runtime,120);
   assert.deepEqual(data.providers,[8]);
   assert.equal(data.excluded.has(550),true);
+});
+
+
+test("localise les fiches de démonstration et les erreurs sans modifier la région de la sauvegarde", () => {
+  const film={id:2,title:"",overview:"",release_date:"2024-01-01",vote_average:7.2};
+  assert.equal(demoFilm(film, copy.fr).title,"La ville après minuit");
+  assert.equal(demoFilm(film, copy.en).title,"The City After Midnight");
+  assert.equal(demoFilm({...film,id:8}, copy.en).title,"Test movie 8");
+  assert.equal(requestError(new Error("Jeton TMDB invalide"),copy.en),"Invalid TMDB token.");
+  const restored=restoreBackup(JSON.stringify(backup));
+  const route=new URL(discoverRoute(restored,"en"),"https://example.invalid/");
+  assert.equal(route.searchParams.get("language"),"en-US");
+  assert.equal(route.searchParams.get("watch_region"),"FR");
 });
