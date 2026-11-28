@@ -51,6 +51,5 @@ if(kind==="backup"){
     if(!read.ok)throw new Error(`Téléchargement Drive · HTTP ${read.status}`);
     const backup=await read.text();
     console.log("Sauvegarde Drive lue et paramètres convertis",readBackup(backup));
-    console.log("Jeton TMDB présent :",Boolean(restoreBackup(backup).token));
   }else console.log("Aucune sauvegarde visible avec ce client");
 }else throw new Error("Sonde inconnue");

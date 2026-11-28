@@ -12,31 +12,20 @@ final class Backup {
     private static final int MAX_DEPTH=32;
     final Movie.Filters filters;
     final History history;
-    final String tmdbToken;
-    private Backup(Movie.Filters filters,History history,String tmdbToken){this.filters=filters;this.history=history;this.tmdbToken=tmdbToken;}
+    private Backup(Movie.Filters filters,History history){this.filters=filters;this.history=history;}
     static String encode(Movie.Filters f,History history)throws IOException{
-        return encodeDrive(f,history,"");
-    }
-    static String encodeDrive(Movie.Filters f,History history,String token)throws IOException{
         try{
             JSONObject filters=new JSONObject().put("region",f.region).put("runtime",f.maxRuntime)
                 .put("minYear",f.minYear).put("maxYear",f.maxYear)
                 .put("providers",new JSONArray(f.providers)).put("genres",new JSONArray(f.genres));
             JSONObject root=new JSONObject().put("app","fr.cinechoix").put("version",1)
                 .put("filters",filters).put("history",new JSONObject(history.encode()));
-            if(!token.isEmpty())root.put("tmdbToken",token);
             String json=root.toString();
             if(json.getBytes(StandardCharsets.UTF_8).length>LIMIT)throw new IOException("Sauvegarde trop volumineuse (2 Mio maximum).");
             return json;
         }catch(JSONException e){throw new IOException("Impossible de préparer la sauvegarde.",e);}
     }
     static Backup read(InputStream in)throws IOException{
-        return read(in,false);
-    }
-    static Backup readDrive(InputStream in)throws IOException{
-        return read(in,true);
-    }
-    private static Backup read(InputStream in,boolean drive)throws IOException{
         if(in==null)throw new IOException("Fichier de sauvegarde inaccessible.");
         ByteArrayOutputStream bytes=new ByteArrayOutputStream();byte[] buffer=new byte[8192];int count;
         while((count=in.read(buffer))!=-1){
@@ -58,9 +47,7 @@ final class Backup {
             int undo=integer(h,"undoId",0,Integer.MAX_VALUE);Object previous=h.get("undoEntry");
             if(undo>0 && !seen.contains(undo))throw new JSONException("Annulation invalide");
             if(previous!=JSONObject.NULL && (!(previous instanceof JSONObject) || entry((JSONObject)previous)!=undo))throw new JSONException("Annulation invalide");
-            Object token=drive?root.opt("tmdbToken"):null;
-            if(token!=null && (!(token instanceof String) || !((String)token).matches("[A-Za-z0-9._-]+")))throw new JSONException("Jeton TMDB invalide");
-            return new Backup(filters,new History(h.toString()),(String)token);
+            return new Backup(filters,new History(h.toString()));
         }catch(JSONException|JsonParserException e){throw new IOException("Sauvegarde CinéChoix invalide ou incompatible. Aucune donnée modifiée.",e);}
     }
     private static void checkDepth(JsonReader reader,int depth)throws JsonParserException,IOException{

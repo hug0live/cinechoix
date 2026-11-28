@@ -23,10 +23,9 @@ export function restoreBackup(input: string) {
     seen.add(item.id);
     if(item.liked || item.status==="seen" || item.status==="rejected")excluded.add(item.id);
   }
-  const token = typeof x.tmdbToken==="string" && /^[A-Za-z0-9._-]+$/.test(x.tmdbToken) ? x.tmdbToken : undefined;
   return {region: filters.region, providers: filters.providers as number[], genres: filters.genres as number[],
     runtime: filters.runtime as number, minYear: filters.minYear as number, maxYear: filters.maxYear as number,
-    filmCount:seen.size,excluded, token};
+    filmCount:seen.size,excluded};
 }
 
 export function readBackup(input: string) {

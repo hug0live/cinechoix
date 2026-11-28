@@ -33,13 +33,11 @@ final class Prefs {
     private SharedPreferences.Editor filterEditor(Movie.Filters f){return data.edit().putString("region",f.region).putInt("runtime",f.maxRuntime).putInt("minYear",f.minYear).putInt("maxYear",f.maxYear).putStringSet("providers",strings(f.providers)).putStringSet("genres",strings(f.genres));}
     void restore(Backup backup)throws IOException{
         Movie.Filters before=filters();String previous=data.getString("history","{}");
-        String previousToken=data.getString("token",null);
         SharedPreferences.Editor editor=filterEditor(backup.filters);
-        if(backup.tmdbToken!=null)editor.putString("token",backup.tmdbToken);
         try{saved(editor.putString("history",backup.history.encode()));}
         catch(IOException e){
             // SharedPreferences updates its memory even when the disk commit fails.
-            filterEditor(before).putString("history",previous).putString("token",previousToken).commit();throw e;
+            filterEditor(before).putString("history",previous).commit();throw e;
         }
         history=backup.history;
     }

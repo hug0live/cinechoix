@@ -62,6 +62,18 @@ public class GoogleDriveTest {
         assertTrue("La sauvegarde doit identifier son profil",request.contains("\"cinechoixProfile\":\"default\""));
         assertFalse(request.contains("refresh"));
     }
+    @Test public void uploadingLegacyJsonExcludesFieldsOutsideTheBackupSchema()throws Exception{
+        org.json.JSONObject legacy=new org.json.JSONObject(backup()).put("tmdbToken","ancienne-cle").put("access_token","acces-fictif");
+        legacy.getJSONObject("history").put("refresh_token","renouvellement-fictif");
+        reply(200,"{\"files\":[{\"id\":\"folder\"}]}");reply(200,"{\"id\":\"new-file\"}");
+        drive().save("access",legacy.toString(),"cinechoix-test.json");
+        String request=requests.get(1);
+        assertFalse(request.contains("tmdbToken"));
+        assertFalse(request.contains("ancienne-cle"));
+        assertFalse(request.contains("acces-fictif"));
+        assertFalse(request.contains("renouvellement-fictif"));
+        assertTrue(request.contains("\"app\":\"fr.cinechoix\""));
+    }
     @Test public void createsDedicatedFolderWhenItDoesNotExist()throws Exception{
         reply(200,"{\"files\":[]}");reply(200,"{\"id\":\"new-folder\"}");reply(200,"{\"id\":\"new-file\"}");
         assertEquals("new-file",drive().save("access",backup(),"cinechoix-test.json"));

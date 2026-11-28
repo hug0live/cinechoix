@@ -470,7 +470,7 @@ public class TvFlowTest extends ActivityInstrumentationTestCase2<MainActivity> {
             Method access=MainActivity.class.getDeclaredMethod("access");access.setAccessible(true);access.invoke(activity);
             ((AlertDialog)value(activity,"dialog")).getButton(AlertDialog.BUTTON_POSITIVE).performClick();
         }catch(Exception e){throw new RuntimeException(e);}});
-        awaitBackupTask();assertNotNull(upload.get());assertTrue(upload.get().contains("\"app\":\"fr.cinechoix\""));assertTrue(upload.get().contains("\"tmdbToken\":\"test-token\""));assertFalse(upload.get().contains("private-refresh"));
+        awaitBackupTask();assertNotNull(upload.get());assertTrue(upload.get().contains("\"app\":\"fr.cinechoix\""));assertFalse(upload.get().contains("\"tmdbToken\""));assertFalse(upload.get().contains("test-token"));assertFalse(upload.get().contains("private-refresh"));
         assertNull("Une sauvegarde réussie doit revenir au film",value(activity,"dialog"));
         getInstrumentation().runOnMainSync(()->{try{
             Method menu=MainActivity.class.getDeclaredMethod("googleMenu");menu.setAccessible(true);menu.invoke(activity);

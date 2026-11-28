@@ -828,7 +828,7 @@ public final class MainActivity extends Activity {
     private String backupName(){return "cinechoix-"+profile.name.replace('/','_').replace('\\','_')+"-"+java.time.LocalDateTime.now().format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd-HHmmss"))+".json";}
     private void saveDrive(){
         final String backup;
-        try{backup=Backup.encodeDrive(prefs.filters(),prefs.history,prefs.token());}catch(IOException e){toast(e.getMessage());return;}
+        try{backup=Backup.encode(prefs.filters(),prefs.history);}catch(IOException e){toast(e.getMessage());return;}
         String name=backupName();
         runDrive("Sauvegarde sur Google Drive…",(account,access)->account.save(access,backup,name),id->toast("Sauvegarde Google Drive enregistrée"));
     }
@@ -885,13 +885,11 @@ public final class MainActivity extends Activity {
     }
     private void confirmRestore(Backup backup){
         AlertDialog d=show(new AlertDialog.Builder(this).setTitle("Restaurer — "+profile.name+" ?")
-            .setMessage(backup.filters.providers.size()+" plateformes · "+backup.history.entries.size()+" films\nLes plateformes, critères et l’historique du profil « "+profile.name+" » seront remplacés."
-                +(backup.tmdbToken==null?"":" Le jeton TMDB de la sauvegarde sera également restauré."))
+            .setMessage(backup.filters.providers.size()+" plateformes · "+backup.history.entries.size()+" films\nLes plateformes, critères et l’historique du profil « "+profile.name+" » seront remplacés. Le jeton TMDB local est conservé.")
             .setPositiveButton("Restaurer",null).setNegativeButton("Annuler",null));
         d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
             try{
                 prefs.restore(backup);
-                if(backup.tmdbToken!=null){cancelJob();catalogue=new Catalogue(prefs.token());}
                 d.dismiss();restart();toast("Sauvegarde restaurée");
             }
             catch(IOException e){toast(e.getMessage());}

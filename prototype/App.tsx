@@ -229,7 +229,7 @@ export default function App(){
           placeholder="Coller une sauvegarde JSON CinéChoix" placeholderTextColor="#aebacb" style={styles.input}/>
         <Action label="Restaurer dans le prototype" onPress={()=>{
           try{
-            const b=restoreBackup(json);setBackup(b);setJson("");if(b.token)setToken(b.token);
+            const b=restoreBackup(json);setBackup(b);setJson("");
             setMessage(`Sauvegarde v1 appliquée · ${b.region} · ${b.filmCount} films · ${b.providers.length} plateformes`);
           }
           catch(e){setMessage(String(e));}

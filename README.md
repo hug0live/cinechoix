@@ -276,7 +276,7 @@ ne portent pas ce repère. Le texte reste lisible par les lecteurs d’écran.
 
 Dans **Réglages → Sauvegarde et restauration → Google Drive**, choisir **Se connecter à Google**. La TV affiche un grand QR code qui ouvre la page officielle Google avec le code prérempli. Le code et l’URL restent visibles pour une saisie manuelle. Après autorisation, **Sauvegarder sur Drive** crée une nouvelle sauvegarde et **Restaurer depuis Drive** liste les sauvegardes du compte. Le remplacement des données locales demande confirmation.
 
-Les sauvegardes sont stockées dans un dossier **CinéChoix** dans « Mon Drive ». L’autorisation `drive.file` limite l’accès aux fichiers créés ou utilisés avec l’application, sans accès général au Drive. Les fichiers exportés auparavant via le sélecteur Android restent indépendants ; ils peuvent être importés sur PC avant une nouvelle sauvegarde Google Drive. La déconnexion locale conserve ces sauvegardes. Les sauvegardes Drive incluent le jeton TMDB du profil, s’il est renseigné. Enregistrer ce jeton déclenche une sauvegarde si le profil est déjà connecté à Google Drive. Les exports via le sélecteur de fichiers excluent ce jeton. Les jetons de connexion Google restent hors des sauvegardes et le jeton de renouvellement est chiffré par AndroidKeyStore.
+Les sauvegardes sont stockées dans un dossier **CinéChoix** dans « Mon Drive ». L’autorisation `drive.file` limite l’accès aux fichiers créés ou utilisés avec l’application, sans accès général au Drive. Les fichiers exportés auparavant via le sélecteur Android restent indépendants ; ils peuvent être importés sur PC avant une nouvelle sauvegarde Google Drive. La déconnexion locale conserve ces sauvegardes. Les nouvelles sauvegardes Drive et les exports locaux contiennent les critères et l’historique du profil. Si Drive est connecté, enregistrer le jeton TMDB déclenche toujours une sauvegarde de ces données. Les archives Drive de versions antérieures peuvent contenir un jeton TMDB. La restauration conserve le jeton déjà configuré sur l’appareil. Sur un appareil neuf, saisir le jeton localement après restauration si besoin. Les jetons de connexion Google restent hors des sauvegardes et le jeton de renouvellement est chiffré par AndroidKeyStore.
 
 Google Drive est facultatif. Pour l’activer dans une compilation, créez votre propre client OAuth **TVs and Limited Input devices** dans un projet avec l’API Google Drive et le périmètre `drive.file`. Conservez le JSON hors du projet et transmettez son chemin à Gradle avec `-PcinechoixGoogleOAuthFile=/chemin/prive/google-oauth.json`. Le build standard laisse Google Drive désactivé. Une compilation OAuth incorpore ces identifiants au binaire. Utilisez vos propres identifiants et réservez cette compilation à l’usage prévu.
 
@@ -373,8 +373,8 @@ normalisé identifie le profil dans les métadonnées privées Drive ; son ident
 local isole les préférences et l’alias AndroidKeyStore. CinéChoix propose la
 restauration Drive à l’ouverture d’un profil sans jeton TMDB. Une restauration
 nomme sa cible et remplace les plateformes, critères et l’historique du profil actif.
-Elle restaure aussi le jeton TMDB si la sauvegarde Drive en contient un. Les
-anciennes sauvegardes et les imports depuis un fichier conservent le jeton local.
+Les archives anciennes contenant un jeton restent lisibles. La restauration ignore
+leur jeton et conserve la configuration locale. [Rapport et mesures pour les archives historiques](docs/SECURITY_TMDB.md).
 
 Dans **↑ → Code PIN du profil**, vous pouvez protéger le profil actif avec un
 code de quatre chiffres, masqués dès la saisie. CinéChoix le demande lors du choix du profil. Pour

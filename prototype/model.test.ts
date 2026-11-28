@@ -1,14 +1,16 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
-import {mergeQueue, readBackup} from "./model.ts";
+import {mergeQueue, readBackup, restoreBackup} from "./model.ts";
 
 const backup = {app:"fr.cinechoix", version:1, filters:{region:"FR", runtime:0, minYear:0, maxYear:0, providers:[8], genres:[]},
   history:{entries:[{id:42,title:"Exemple",status:"seen",liked:true}],undoId:0,undoEntry:null}};
 
-test("lit un export v1 et une sauvegarde Drive avec jeton optionnel", () => {
+test("lit les sauvegardes v1 sans réactiver un jeton Drive historique", () => {
   const expected = {region:"FR",platforms:1,films:1};
   assert.deepEqual(readBackup(JSON.stringify(backup)), expected);
-  assert.deepEqual(readBackup(JSON.stringify({...backup,tmdbToken:"fictif"})),expected);
+  const legacy = JSON.stringify({...backup,tmdbToken:"fictif"});
+  assert.deepEqual(readBackup(legacy),expected);
+  assert.deepEqual(restoreBackup(legacy),restoreBackup(JSON.stringify(backup)));
   assert.throws(() => readBackup(JSON.stringify({...backup,version:2})));
 });
 test("garde l’ordre et déduplique les fiches reçues", () => {

@@ -14,11 +14,12 @@ public class BackupTest {
         return Backup.encode(f,h);
     }
     private Backup read(String s)throws IOException{return Backup.read(new ByteArrayInputStream(s.getBytes(StandardCharsets.UTF_8)));}
-    @Test public void tmdbTokenRoundTripsOnlyThroughDrive()throws Exception{
-        String drive=Backup.encodeDrive(new Movie.Filters(),new History(),"sample-tmdb-token");
-        assertEquals("sample-tmdb-token",Backup.readDrive(new ByteArrayInputStream(drive.getBytes(StandardCharsets.UTF_8))).tmdbToken);
-        assertNull(read(drive).tmdbToken);
-        assertNull(Backup.readDrive(new ByteArrayInputStream(sample().getBytes(StandardCharsets.UTF_8))).tmdbToken);
+    @Test public void legacyDriveTokenIsIgnoredWithoutLosingFiltersOrHistory()throws Exception{
+        JSONObject legacy=new JSONObject(sample()).put("tmdbToken","ancienne-cle");
+        Backup b=read(legacy.toString());
+        assertEquals(120,b.filters.maxRuntime);
+        assertTrue(b.history.liked().containsKey(42));
+        assertFalse(new JSONObject(Backup.encode(b.filters,b.history)).has("tmdbToken"));
     }
     private void invalid(String s)throws Exception{
         try{read(s);fail("Le fichier doit être refusé");}catch(IOException expected){}

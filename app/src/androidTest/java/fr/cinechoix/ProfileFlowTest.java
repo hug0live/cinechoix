@@ -125,13 +125,15 @@ public class ProfileFlowTest extends ActivityInstrumentationTestCase2<MainActivi
         choose(0);Profiles.Profile a=alice();picker();choose(1);
         History imported=new History();imported.like(100,"Importé");
         AlertDialog offer=dialog();main(()->offer.getButton(AlertDialog.BUTTON_NEGATIVE).performClick());
-        Backup backup=Backup.readDrive(new java.io.ByteArrayInputStream(Backup.encodeDrive(new Movie.Filters(),imported,"drive-token").getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        new Prefs(context,a.id).token("local-token");
+        String legacy=new org.json.JSONObject(Backup.encode(new Movie.Filters(),imported)).put("tmdbToken","drive-token").toString();
+        Backup backup=Backup.read(new java.io.ByteArrayInputStream(legacy.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
         Method restore=MainActivity.class.getDeclaredMethod("confirmRestore",Backup.class);restore.setAccessible(true);
         main(()->{try{restore.invoke(activity,backup);}catch(Exception e){throw new RuntimeException(e);}});
         java.util.ArrayList<View> labels=new java.util.ArrayList<>();dialog().getWindow().getDecorView().findViewsWithText(labels,"Alice",View.FIND_VIEWS_WITH_TEXT);assertFalse(labels.isEmpty());
         AlertDialog d=dialog();main(()->d.getButton(AlertDialog.BUTTON_POSITIVE).performClick());
         assertTrue(new Prefs(context,a.id).history.liked().containsKey(100));assertFalse(new Prefs(context).history.liked().containsKey(100));
-        assertEquals("drive-token",new Prefs(context,a.id).token());assertEquals("",new Prefs(context).token());
+        assertEquals("local-token",new Prefs(context,a.id).token());assertEquals("",new Prefs(context).token());
         assertTrue(new Prefs(context).history.liked().containsKey(42));
     }
     public void testLateDriveFailureCannotDisconnectAnotherProfile()throws Exception{
