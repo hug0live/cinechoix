@@ -36,24 +36,14 @@ sans signature pour les simulateurs Apple. Les deux applications sont des
 artefacts séparés. Aucun compte Apple ni EAS n’est requis pour ces compilations
 simulateur. Aucun identifiant privé ne doit être ajouté aux fichiers du projet.
 
-### Parcours de démonstration
+### Parcours de phase 4
 
-- La fiche initiale utilise un extrait et une image tirée de la bande-annonce
-  **Big Buck Bunny**, © 2008 Blender Foundation / www.bigbuckbunny.org,
-  [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/).
-  [Sources Blender](https://peach.blender.org/about/).
-- Dans Réglages, la saisie d’un jeton personnel TMDB en mémoire active le
-  catalogue. Les bandes-annonces YouTube identifiées via TMDB sont ouvertes
-  dans YouTube. La lecture intégrée de la démonstration utilise une copie réencodée du
-  clip fourni par Blender. Elle ne résout pas les URL de flux YouTube.
-- Le champ JSON lit et résume un export ou une sauvegarde v1. Aucune donnée
-  de l’application Java n’est importée ni modifiée.
-- Le diagnostic Drive teste séparément la demande de code OAuth TV et la
-  lecture d’une page de sauvegardes avec un jeton d’accès temporaire fourni
-  par le testeur. Il ne réalise ni l’échange OAuth complet ni la restauration.
-- Netflix est la seule cible d’ouverture. Android tente son identifiant de
-  paquet, Apple utilise l’URL HTTPS. Le prototype ne dispose pas de liens
-  profonds par film ni de détection générale des abonnements.
+- Choisir Famille ou un profil au démarrage. Le PIN se règle dans Profils et critères.
+- Configurer seulement l’origine HTTPS du relais avec `EXPO_PUBLIC_CATALOGUE_URL` pour un essai autorisé. Sans ce réglage, utiliser le catalogue de démonstration et la bibliothèque locale.
+- Le clip Blender crédité dans À propos est lu localement. Les bandes-annonces officielles du catalogue s’ouvrent sur YouTube. Les offres JustWatch sont consultées via TMDB.
+- Les imports v1 demandent une confirmation du profil cible. Les exports locaux excluent les secrets. Drive est une sonde en ligne de commande à valider séparément.
+
+Le [rapport de phase 4](../docs/PHASE4_VALIDATION.md) décrit le relais, les sources, les sauvegardes et les vérifications restantes.
 
 ## Dépendances évaluées
 
