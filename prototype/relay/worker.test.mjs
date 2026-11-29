@@ -44,3 +44,27 @@ test('masque les erreurs TMDB et conserve le signal de quota', async ({mock}) =>
   mock.method(globalThis,'fetch', async () => new Response(null,{status:429}));
   assert.equal((await worker.fetch(request('/movie/42'),env)).status,429);
 });
+
+test('le budget du point de présence refuse les appels amont de différentes IP', async ({mock}) => {
+  const upstream = mock.method(globalThis,'fetch');
+  const budget = {limit:async ({key}) => {
+    assert.equal(key,'catalogue');
+    return {success:false};
+  }};
+  for (const ip of ['192.0.2.1','192.0.2.2']) {
+    const call = request('/movie/42',{headers:{'CF-Connecting-IP':ip}});
+    const limiter = {limit:async ({key}) => {
+      assert.equal(key,ip);
+      return {success:true};
+    }};
+    assert.equal((await worker.fetch(call,{...env,LIMIT:limiter,BUDGET:budget})).status,429);
+  }
+  assert.equal(upstream.mock.callCount(),0);
+});
+
+test('une panne de limitation coupe les appels TMDB', async ({mock}) => {
+  const upstream = mock.method(globalThis,'fetch');
+  const budget = {limit:async () => {throw new Error('binding unavailable');}};
+  assert.equal((await worker.fetch(request('/movie/42'),{...env,BUDGET:budget})).status,503);
+  assert.equal(upstream.mock.callCount(),0);
+});
