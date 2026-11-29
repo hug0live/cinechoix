@@ -10,6 +10,7 @@ final class PrototypeUITests: XCTestCase {
         let app = XCUIApplication()
         app.launch()
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 15))
+        chooseFamily(app, label: "Famille")
         let title = app.staticTexts["Big Buck Bunny"].firstMatch
         XCTAssertTrue(title.waitForExistence(timeout: 60), "La première fiche n’est pas apparue")
         XCTAssertTrue(app.staticTexts["Cineligia"].firstMatch.exists)
@@ -66,6 +67,7 @@ final class PrototypeUITests: XCTestCase {
 
         app.terminate()
         app.launch()
+        chooseFamily(app, label: "Family")
         XCTAssertTrue(app.staticTexts["5 movies ahead"].firstMatch.waitForExistence(timeout: 30))
         #if os(tvOS)
         XCUIRemote.shared.press(.up)
@@ -81,30 +83,17 @@ final class PrototypeUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Langue de l’interface · Français"].waitForExistence(timeout: 10))
     }
 
-    #if os(iOS)
-    func testYouTubeWebViewOpensAndReturns() {
-        let app = XCUIApplication()
-        app.launch()
-        tapWhenReady(app.buttons["Réglages"], timeout: 60)
-        let officialPlayer = app.buttons["Essayer le lecteur officiel YouTube"]
-        for _ in 0..<3 where !officialPlayer.isHittable {
-            app.swipeUp()
-        }
-        guard officialPlayer.isHittable else {
-            XCTFail("Le réglage du lecteur officiel n’est pas accessible")
-            return
-        }
-        officialPlayer.tap()
-        XCTAssertTrue(app.webViews.firstMatch.waitForExistence(timeout: 20))
-        // Wait for network video and capture two frames for visual verification.
-        Thread.sleep(forTimeInterval: 8)
-        capture("youtube-debut")
-        Thread.sleep(forTimeInterval: 4)
-        capture("youtube-suite")
-        tapWhenReady(app.buttons["Retour à la fiche"])
-        XCTAssertTrue(app.staticTexts["Big Buck Bunny"].firstMatch.waitForExistence(timeout: 10))
+    private func chooseFamily(_ app: XCUIApplication, label: String) {
+        let family = app.buttons[label]
+        #if os(tvOS)
+        XCTAssertTrue(family.wait(for: \.hasFocus, toEqual: true, timeout: 60))
+        XCUIRemote.shared.press(.select)
+        #else
+        tapWhenReady(family, timeout: 60)
+        #endif
     }
 
+    #if os(iOS)
     private func tapWhenReady(_ button: XCUIElement, timeout: TimeInterval = 10) {
         XCTAssertTrue(button.wait(for: \.isHittable, toEqual: true, timeout: timeout), "Le bouton n’est pas accessible")
         button.tap()

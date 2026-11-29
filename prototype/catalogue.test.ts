@@ -12,10 +12,10 @@ test("la recherche utilise TMDB avec paramètres encodés et ignore les résulta
   const fetch = context.mock.method(globalThis, "fetch", async () => Response.json({
     results:[null, {id:0,title:"Invalid"}, {id:42,title:"A & B"}],
   }));
-  const results = await searchMovies("test-token"," A & B ","en",new AbortController().signal);
+  const results = await searchMovies("https://catalogue.example"," A & B ","en",new AbortController().signal);
   assert.equal(results.length,1);
   const url = new URL(String(fetch.mock.calls[0].arguments[0]));
-  assert.equal(url.pathname,"/3/search/movie");
+  assert.equal(url.pathname,"/search/movie");
   assert.equal(url.searchParams.get("query"),"A & B");
   assert.equal(url.searchParams.get("language"),"en-US");
   assert.equal(url.searchParams.get("include_adult"),"false");
@@ -23,14 +23,14 @@ test("la recherche utilise TMDB avec paramètres encodés et ignore les résulta
 
 test("les offres conservent uniquement le lien TMDB du film et du pays demandé", async (context) => {
   const response = {results:{
-    FR:{link:"https://www.themoviedb.org/movie/42/watch?locale=FR", flatrate:[{provider_name:"Example"}]},
+    FR:{link:"https://www.themoviedb.org/movie/42/watch?locale=FR", flatrate:[{provider_name:"Example"}],rent:[{provider_name:"Location"}],ads:[{provider_name:"Publicité"}]},
     US:{link:"https://example.org/movie/42/watch", flatrate:[{provider_name:"Example"}]},
   }};
   context.mock.method(globalThis,"fetch",async () => Response.json(response));
   const signal = new AbortController().signal;
-  assert.equal((await movieOffer("test-token",42,"FR",signal))?.providers[0],"Example");
-  assert.equal(await movieOffer("test-token",42,"US",signal),undefined);
-  assert.equal(await movieOffer("test-token",420,"FR",signal),undefined);
+  assert.deepEqual((await movieOffer("https://catalogue.example",42,"FR",signal))?.providers,["Example"]);
+  assert.equal(await movieOffer("https://catalogue.example",42,"US",signal),undefined);
+  assert.equal(await movieOffer("https://catalogue.example",420,"FR",signal),undefined);
 });
 
 test("classe les bonnes notes en tenant compte du nombre de votes et des goûts", () => {

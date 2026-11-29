@@ -1,9 +1,11 @@
+import {verifyPin, type ProfilePin} from "./profilePin.ts";
+
 export type Criteria = {region: string; providers: number[]; genres: number[];
   runtime: number; minYear: number; maxYear: number};
 export type HistoryEntry = {id: number; title: string; status: "" | "seen" | "rejected";
   liked: boolean; disliked: boolean; genres: number[]};
 export type History = {entries: HistoryEntry[]; undoId: number; undoEntry: HistoryEntry | null};
-export type Profile = {id: string; name: string; criteria: Criteria; history: History};
+export type Profile = {id: string; name: string; criteria: Criteria; history: History; pin?: ProfilePin};
 export type ProfileStore = {activeId: string; profiles: Profile[]};
 type HistoryFilm = {id: number; title: string; genre_ids?: readonly number[]};
 
@@ -138,15 +140,24 @@ export function createProfile(store: ProfileStore, value: string): ProfileStore 
   return {activeId: id, profiles: [...store.profiles, blankProfile(id, name)]};
 }
 
-export function selectProfile(store: ProfileStore, id: string): ProfileStore {
-  profileById(store, id);
+export class IncorrectPin extends Error {}
+
+export async function selectProfile(store: ProfileStore, id: string, code = ""): Promise<ProfileStore> {
+  const profile = profileById(store, id);
+  if (profile.pin && !await verifyPin(profile.pin,code)) throw new IncorrectPin();
   return {...store, activeId: id};
+}
+
+export async function setProfilePin(store: ProfileStore, id: string, code: string, pin: ProfilePin | undefined) {
+  if (store.activeId !== id) throw new Error("Profil inactif.");
+  await selectProfile(store,id,code);
+  return {...store, profiles:store.profiles.map(profile=>profile.id===id ? {...profile,pin} : profile)};
 }
 
 export function updateProfile(store: ProfileStore, id: string,
   changes: Partial<Pick<Profile, "criteria" | "history">>): ProfileStore {
   const before = profileById(store, id);
-  const profile = {id, name: before.name,
+  const profile = {...before,
     criteria: changes.criteria ? criteriaFrom(changes.criteria) : before.criteria,
     history: changes.history ? historyFrom(changes.history, Number.MAX_SAFE_INTEGER) : before.history};
   return {...store, profiles: store.profiles.map(item => item.id === id ? profile : item)};
@@ -163,7 +174,11 @@ function storeFrom(value: unknown): ProfileStore {
     if (!record(profile) || typeof profile.id !== "string" || !/^[A-Za-z0-9_-]{1,64}$/.test(profile.id) ||
         typeof profile.name !== "string") throw new Error("Profil invalide.");
     const name = profileName(profile.name);
+    const pin = profile.pin;
+    if (pin !== undefined && (!record(pin) || typeof pin.salt !== "string" || !/^[0-9a-f]{32}$/.test(pin.salt) ||
+        typeof pin.hash !== "string" || !/^[0-9a-f]{64}$/.test(pin.hash))) throw new Error("PIN enregistré invalide.");
     return {id: profile.id, name: profile.id === "default" && name === "Principal" ? "Famille" : name,
+      pin: pin && {salt:pin.salt as string,hash:pin.hash as string},
       criteria: criteriaFrom(profile.criteria), history: historyFrom(profile.history, Number.MAX_SAFE_INTEGER)};
   });
   const profileIds = new Set(profiles.map(profile => profile.id));

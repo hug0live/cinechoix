@@ -19,6 +19,7 @@ module.exports = {
   },
   android: {
     package: tv ? "fr.cinechoix.prototype.tv" : "fr.cinechoix.prototype",
+    allowBackup: false,
     adaptiveIcon: {
       foregroundImage: asset("adaptive"),
       monochromeImage: asset("adaptive"),

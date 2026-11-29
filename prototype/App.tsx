@@ -2,11 +2,11 @@ import {useEffect, useRef, useState} from "react";
 import * as ReactNative from "react-native";
 import {BackHandler, DeviceEventEmitter, FlatList, Image as LocalImage, Linking, Modal, Platform, Pressable, SafeAreaView, ScrollView, Share, StatusBar, Text, TextInput, useWindowDimensions, View} from "react-native";
 import {useEvent} from "expo";
+import {getRandomBytesAsync} from "expo-crypto";
 import {Image} from "expo-image";
 import {useVideoPlayer, VideoView, VideoPlayer} from "expo-video";
-import {YouTube, supportsYouTube} from "./YouTube";
-import {Directory, File, Paths} from "expo-file-system";
-import {details, discoverRoute, driveDeviceCode, driveProbe, Film, image, mergeQueue, tmdb} from "./model";
+import {Directory, File, FileMode, Paths} from "expo-file-system";
+import {catalogueEndpoint, details, discoverRoute, Film, image, mergeQueue, tmdb} from "./model";
 
 import {colors, copy, Copy, demoFilm, Language, requestError, trailerFor} from "./presentation";
 import {styles} from "./styles";
@@ -15,11 +15,13 @@ import {libraryCopy, categories, services} from "./libraryCopy";
 import {movieOffer, movieResults, rankMovies, searchLocal, searchMovies} from "./catalogue";
 import {
   activeProfile, backupLimit, classifyFilm, createProfile, criteriaFrom, excludedFilms, exportBackup, importBackup, initialProfiles,
-  selectProfile, setFavorite, undoClassification, updateProfile, updateProfileHistory, type Criteria, type History, type ProfileStore,
+  IncorrectPin, selectProfile, setFavorite, setProfilePin, undoClassification, updateProfile, updateProfileHistory, type Criteria, type History, type Profile, type ProfileStore,
 } from "./profiles";
 import {loadProfiles, saveProfiles} from "./profileStorage";
+import {createPin, validPin} from "./profilePin";
 
 const tv = Platform.isTV;
+const endpoint = catalogueEndpoint(process.env.EXPO_PUBLIC_CATALOGUE_URL);
 const {useTVEventHandler}=ReactNative as typeof ReactNative & {
   useTVEventHandler: (handler: (event: {eventType:string;eventKeyAction?:number})=>void)=>void;
 };
@@ -104,23 +106,28 @@ export default function App(){
   const writes=useRef(Promise.resolve());
   const profile=activeProfile(store);
   const [profileName,setProfileName]=useState("");
+  const [profileReady,setProfileReady]=useState(false);
+  const [pinForm,setPinForm]=useState<{kind:"unlock"; target:Profile}|{kind:"edit"; target:Profile}>();
+  const [pin,setPin]=useState("");
+  const [newPin,setNewPin]=useState("");
+  const [confirmPin,setConfirmPin]=useState("");
+  const [pinField,setPinField]=useState<"current"|"new"|"confirm">("current");
+  const [pinBusy,setPinBusy]=useState(false);
   const [criteria,setCriteria]=useState<Criteria>(profile.criteria);
   const [numberFilters,setNumberFilters]=useState({runtime:"0",minYear:"0",maxYear:"0"});
-  const [backupPreview,setBackupPreview]=useState<ReturnType<typeof importBackup>>();
+  const [backupPreview,setBackupPreview]=useState<{owner:string; data:ReturnType<typeof importBackup>}>();
+  const backupPicker=useRef(0);
   const [exported,setExported]=useState("");
   const [opinion,setOpinion]=useState<boolean>();
   const [offers,setOffers]=useState<Awaited<ReturnType<typeof movieOffer>>>();
   const [checkingOffer,setCheckingOffer]=useState(false);
   const offerRequest=useRef<AbortController | undefined>(undefined);
   const [queue,setQueue]=useState(demo.slice(0,6));
-  const [token,setToken]=useState("");
-  const profileTokens=useRef(new Map<string,string>());
   const [live,setLive]=useState(false);
   const [settings,setSettings]=useState(false);
   const [video,setVideo]=useState(false);
   const [preload,setPreload]=useState(false);
   const [prepared,setPrepared]=useState<VideoPlayer>();
-  const [youtube,setYouTube]=useState<{id:string; requestedAt:number}|null>(null);
   const [classification,setClassification]=useState<"seen"|"rejected"|null>(null);
   const lastShortcut=useRef({type:"",at:0});
   const [notice,setNotice]=useState<{area:string;render:(t:Copy)=>string}>();
@@ -128,8 +135,6 @@ export default function App(){
   const feedback=(area:string)=>notice?.area===area &&
     <Text style={styles.meta} accessibilityLiveRegion="polite">{notice.render(t)}</Text>;
   const [json,setJson]=useState("");
-  const [googleClient,setGoogleClient]=useState("");
-  const [driveToken,setDriveToken]=useState("");
   const [busy,setBusy]=useState(false);
   const candidates=useRef<Film[]>(demo.slice(6));
   const loading=useRef(false);
@@ -176,31 +181,63 @@ export default function App(){
     };
   },[]);
 
-  function changeStore(update:(current:ProfileStore)=>ProfileStore, success?:(updated:ProfileStore)=>void) {
+  function changeStore(update:(current:ProfileStore)=>ProfileStore|Promise<ProfileStore>,
+    success?:(updated:ProfileStore)=>void, failed?:(error:unknown)=>void) {
     if(!hydrated)return;
     writes.current=writes.current.then(async()=>{
-      const updated=update(stored.current);
+      const updated=await update(stored.current);
       await saveProfiles(updated);
       stored.current=updated;
       setStore(updated);
       success?.(updated);
-    }).catch(()=>notify(()=>m.diskError,"data"));
+    }).catch(error=>failed ? failed(error) : notify(()=>m.diskError,"data"));
   }
 
-  function changeProfile(update:(current:ProfileStore)=>ProfileStore) {
+  function clearPinForm() {
+    setPinForm(undefined);setPin("");setNewPin("");setConfirmPin("");setNotice(undefined);
+  }
+
+  function pinFailure(error:unknown) {
+    setPinBusy(false);
+    notify(()=>error instanceof IncorrectPin ? m.badPin : m.diskError,"pin");
+  }
+
+  function changeProfile(update:(current:ProfileStore)=>ProfileStore|Promise<ProfileStore>) {
+    setPinBusy(true);
     changeStore(update,updated=>{
+      searchRequest.current?.abort();
+      backupPicker.current++;
       resetDiscovery(activeProfile(updated).history);
-      setToken(profileTokens.current.get(updated.activeId) ?? "");
-      setJson("");
-      setGoogleClient("");
-      setDriveToken("");
-      setNotice(undefined);
-      setClassification(null);
-      setProfileName("");
-      setExported("");
-      setBackupPreview(undefined);
-      setPanel(undefined);
-    });
+      setJson("");setQuery("");setSearchResults(undefined);setSearching(false);
+      setClassification(null);setOffers(undefined);setCheckingOffer(false);
+      setProfileName("");setExported("");setBackupPreview(undefined);
+      clearPinForm();setPinBusy(false);setProfileReady(true);
+      closeSettings();
+    },pinFailure);
+  }
+
+  function chooseProfile(target:Profile) {
+    if (pinBusy) return;
+    if (profileReady && target.id===profile.id) {closeSettings();return;}
+    if (target.pin) {clearPinForm();setPinField("current");setPinForm({kind:"unlock",target});}
+    else changeProfile(current=>selectProfile(current,target.id));
+  }
+
+  function submitPin(remove=false) {
+    if (!pinForm || pinBusy) return;
+    const {kind,target}=pinForm;
+    const currentCode=pin;
+    if (target.pin && !validPin(currentCode)) {notify(()=>m.badPin,"pin");return;}
+    if (kind==="edit" && !remove && (!validPin(newPin) || newPin!==confirmPin)) {
+      notify(()=>m.pinMismatch,"pin");return;
+    }
+    setPin("");setNewPin("");setConfirmPin("");
+    if (kind==="unlock") {changeProfile(current=>selectProfile(current,target.id,currentCode));return;}
+    setPinBusy(true);
+    changeStore(async current=>setProfilePin(current,target.id,currentCode,
+      remove ? undefined : await createPin(newPin,await getRandomBytesAsync(16))),()=>{
+      clearPinForm();setPinBusy(false);notify(()=>m.pinSaved,"pin");
+    },pinFailure);
   }
 
   useEffect(()=>{
@@ -227,7 +264,7 @@ export default function App(){
       return;
     }
     const controller=request.current;
-    if(!controller || controller.signal.aborted)return;
+    if(!endpoint || !controller || controller.signal.aborted)return;
     if(candidates.current.length===0 && cataloguePage.current.next>cataloguePage.current.last)return;
     loading.current=true;
     void (async()=>{
@@ -236,7 +273,7 @@ export default function App(){
         const pageLimit=cataloguePage.current.next+2;
         while(candidates.current.length<missing && cataloguePage.current.next<=Math.min(cataloguePage.current.last,pageLimit)){
           const page=cataloguePage.current.next;
-          const response=await tmdb(token,discoverRoute(profile.criteria,catalogueLanguage.current)+`&page=${page}`,controller.signal);
+          const response=await tmdb(endpoint,discoverRoute(profile.criteria,catalogueLanguage.current)+`&page=${page}`,controller.signal);
           if(controller.signal.aborted)return;
           cataloguePage.current.next++;
           const films=movieResults(response.results).filter(f=>!excluded.has(f.id) && !touched.current.has(f.id));
@@ -244,10 +281,11 @@ export default function App(){
           candidates.current.push(...rankMovies(films,profile.history));
         }
         const upcoming=candidates.current.splice(0,missing).filter(item=>!excluded.has(item.id));
-        const cards=await Promise.all(upcoming.map(f=>details(token,f,controller.signal,catalogueLanguage.current).catch(()=>f)));
+        const cards=await Promise.all(upcoming.map(f=>details(endpoint,f,controller.signal,catalogueLanguage.current).catch(()=>f)));
+        if(controller.signal.aborted)return;
         for(const card of cards) {
           const url=image(card.backdrop_path) || image(card.poster_path,"w500");
-          if(url)void Image.prefetch(url).catch(()=>false);
+          if(url)void Image.prefetch(url,"memory").catch(()=>false);
         }
         if(!controller.signal.aborted && cards.length){
           const latest=excludedFilms(activeProfile(stored.current).history);
@@ -259,10 +297,11 @@ export default function App(){
       }catch(e){if(!controller.signal.aborted)notify(c=>requestError(e,c));}
       finally{if(!controller.signal.aborted)loading.current=false;}
     })();
-  },[queue,live,token,profile]);
+  },[queue,live,profile]);
 
-  async function loadCatalogue(){
-    const key=token.trim();
+  async function loadCatalogue(fromSettings=false){
+    const key=endpoint;
+    if(!key){notify(c=>c.catalogueUnavailable,"catalogue");return;}
     request.current?.abort();loading.current=false;
     const controller=new AbortController();request.current=controller;
     setBusy(true);notify(c=>c.loading,"catalogue");
@@ -279,18 +318,25 @@ export default function App(){
         page++;
       }while(films.length<6 && page<=last && page<=4);
       if(controller.signal.aborted)return;
-      if(!films.length){notify(c=>c.empty,"catalogue");return;}
+      if(!films.length){notify(c=>c.empty,fromSettings?"catalogue":"film");return;}
       const ranked=rankMovies(films,profile.history);
       const cards=await Promise.all(ranked.slice(0,6).map(f=>details(key,f,controller.signal,lang).catch(()=>f)));
       if(controller.signal.aborted)return;
       candidates.current=ranked.slice(6);
       touched.current=new Set(films.map(f=>f.id));
       cataloguePage.current={next:page,last};
-      catalogueLanguage.current=lang;setToken(key);setLive(true);setQueue(cards);setSelectedFilm(undefined);closeSettings();setNotice(undefined);
-      for(const card of cards)for(const url of [image(card.backdrop_path)||image(card.poster_path,"w500")])if(url)void Image.prefetch(url).catch(()=>false);
-    }catch(e){if(!controller.signal.aborted)notify(c=>requestError(e,c),"catalogue");}
+      catalogueLanguage.current=lang;setLive(true);setQueue(cards);
+      if(fromSettings){setSelectedFilm(undefined);closeSettings();}
+      setNotice(undefined);
+      for(const card of cards)for(const url of [image(card.backdrop_path)||image(card.poster_path,"w500")])
+        if(url)void Image.prefetch(url,"memory").catch(()=>false);
+    }catch(e){if(!controller.signal.aborted)notify(c=>requestError(e,c),fromSettings?"catalogue":"film");}
     finally{if(!controller.signal.aborted)setBusy(false);}
   }
+
+  useEffect(()=>{
+    if(profileReady && endpoint)void loadCatalogue();
+  },[profileReady,profile.id,profile.criteria,lang]);
 
   function next(){
     if(selectedFilm){searchRequest.current?.abort();setSelectedFilm(undefined);return;}
@@ -311,14 +357,14 @@ export default function App(){
       catch{notify(c=>c.failed);}
       return;
     }
-    if(!token.trim() || checkingOffer)return;
+    if(!endpoint || checkingOffer)return;
     const controller=new AbortController();
     offerRequest.current?.abort();
     offerRequest.current=controller;
     setCheckingOffer(true);
     try{
       setNotice(undefined);
-      const offer=await movieOffer(token.trim(),film.id,profile.criteria.region,controller.signal);
+      const offer=await movieOffer(endpoint,film.id,profile.criteria.region,controller.signal);
       if(!controller.signal.aborted){
         setOffers(offer);
         if(!offer)notify(()=>m.noOffer);
@@ -337,7 +383,7 @@ export default function App(){
     setSearchResults(undefined);
     setNotice(undefined);
     try{
-      const matches=token.trim() ? await searchMovies(token.trim(),term,lang,controller.signal) :
+      const matches=endpoint ? await searchMovies(endpoint,term,lang,controller.signal) :
         searchLocal(demo.map(item=>localFilm(item,t)),term);
       if(!controller.signal.aborted)setSearchResults([...new Map(matches.map(item=>[item.id,item])).values()].slice(0,20));
     }catch(e){if(!controller.signal.aborted)notify(c=>requestError(e,c),"search");}
@@ -350,8 +396,8 @@ export default function App(){
     searchRequest.current=controller;
     setSelectedFilm(item.id>=demoOffset?localFilm(item,t):item);
     closeSettings(false);
-    if(item.id<demoOffset && token.trim()){
-      const result=await details(token.trim(),item,controller.signal,lang).catch(()=>item);
+    if(item.id<demoOffset && endpoint){
+      const result=await details(endpoint,item,controller.signal,lang).catch(()=>item);
       if(!controller.signal.aborted)setSelectedFilm(current=>current?.id===item.id?result:current);
     }
   }
@@ -390,21 +436,20 @@ export default function App(){
     setOpinion(undefined);
     setClassification(kind);
   }
-  function openYouTube(id:string){setYouTube({id,requestedAt:performance.now()});}
-  const trailer=trailerFor(realFilm?film:{...film,id:film.id-demoOffset},realFilm,supportsYouTube);
+  const trailer=trailerFor(realFilm?film:{...film,id:film.id-demoOffset},realFilm);
   function playTrailer(){
     if(trailer?.type==="local")setVideo(true);
-    if(trailer?.type==="youtube")openYouTube(trailer.id);
+    if(trailer?.type==="youtube")void Linking.openURL(trailer.url).catch(()=>notify(()=>m.trailerUnavailable));
   }
   useEffect(()=>{
-    if(!tv || Platform.OS!=="android")return;
+    if(!profileReady || !tv || Platform.OS!=="android")return;
     const listener=DeviceEventEmitter.addListener("cinechoixMediaKey",()=>{
-      if(!settings && !video && !youtube && !classification && !offers)playTrailer();
+      if(!settings && !video && !classification && !offers)playTrailer();
     });
     return ()=>listener.remove();
-  },[settings,video,youtube,classification,film.id,film.trailer,offers]);
+  },[profileReady,settings,video,classification,film.id,film.trailer,offers]);
   useTVEventHandler(event=>{
-    if(!tv || settings || video || youtube || classification || offers || event.eventKeyAction===0)return;
+    if(!profileReady || !tv || settings || video || classification || offers || event.eventKeyAction===0)return;
     const now=Date.now();
     if(lastShortcut.current.type===event.eventType && now-lastShortcut.current.at<250)return;
     lastShortcut.current={type:event.eventType,at:now};
@@ -422,7 +467,7 @@ export default function App(){
   const localArtwork=film.id===demoOffset+1;
   const source=artwork?{uri:artwork}:localArtwork?require("./assets/big-buck-bunny.jpg"):null;
 
-  const watchFocused=tv && !video && !youtube && !classification && !settings;
+  const watchFocused=tv && !video && !classification && !settings;
   const info=<View style={styles.info}>
     <Text accessibilityRole="header" style={styles.title}>{film.title}</Text>
     <View style={styles.metadata}>
@@ -434,11 +479,11 @@ export default function App(){
     <Text style={styles.overview} numberOfLines={tv?4:undefined}>{film.overview || t.noSynopsis}</Text>
     {localArtwork && <Text style={styles.meta}>© Blender Foundation · CC BY 3.0</Text>}
   </View>;
-  const focusedFallback=watchFocused && !(realFilm?token.trim():localArtwork);
+  const focusedFallback=watchFocused && !(realFilm?endpoint:localArtwork);
   const actions=<View style={[styles.actions,!tv && styles.mobileActions]}>
     <Action label={tv?"OK  "+t.watch:realFilm?m.offer:m.demoWatch} onPress={()=>void openStreaming()}
-      primary preferred={watchFocused && (realFilm || localArtwork)} disabled={realFilm?!token.trim():!localArtwork}/>
-    <Action disabled={!trailer} focusable={!tv} label={"▶  "+t.trailer} onPress={playTrailer}/>
+      primary preferred={watchFocused && (realFilm || localArtwork)} disabled={realFilm?!endpoint:!localArtwork}/>
+    <Action disabled={!trailer} focusable={!tv} label={"▶  "+(trailer?.type==="youtube"?t.externalTrailer:t.trailer)} onPress={playTrailer}/>
     <Action focusable={!tv || focusedFallback} preferred={focusedFallback} label={selectedFilm?m.returnDiscovery:tv?"↓  "+t.undecided:t.next} onPress={next}/>
     <Action focusable={!tv} label={(tv?"←  ":"")+t.seen} onPress={()=>openClassification("seen")}/>
     <Action focusable={!tv} label={(tv?"→  ":"")+t.rejected} onPress={()=>openClassification("rejected")}/>
@@ -452,13 +497,16 @@ export default function App(){
   const artworkStyle=tv?styles.poster:tablet?styles.tabletPoster:styles.mobilePoster;
   const artworkView=localArtwork
     ? <LocalImage source={source} fadeDuration={0} accessible={false} style={artworkStyle} resizeMode="cover"/>
-    : source && <Image source={source} accessible={false} style={artworkStyle} contentFit={backdrop?"cover":"contain"}/>;
+    : source && <Image source={source} cachePolicy="memory" accessible={false}
+        style={artworkStyle} contentFit={backdrop?"cover":"contain"}/>;
   function closeSettings(cancelSearch=true){
     if(cancelSearch)searchRequest.current?.abort();
     setSearching(false);
     setSettings(false);
     setPanel(undefined);
+    backupPicker.current++;
     setBackupPreview(undefined);
+    setJson("");
     setExported("");
     setNotice(undefined);
   }
@@ -473,18 +521,27 @@ export default function App(){
     }
   }
   function previewBackup(text:string){
-    try{setBackupPreview(importBackup(text));setNotice(undefined);}
+    backupPicker.current++;
+    setBackupPreview(undefined);
+    try{setBackupPreview({owner:profile.id,data:importBackup(text)});setNotice(undefined);}
     catch{notify(c=>c.invalidBackup,"backup");}
   }
   async function pickBackup(){
+    const pending=++backupPicker.current;
+    setBackupPreview(undefined);
     try{
       const picked=await File.pickFileAsync({mimeTypes:["application/json","text/plain"]});
-      if(picked.canceled)return;
+      if(picked.canceled || pending!==backupPicker.current || stored.current.activeId!==profile.id)return;
       const file=picked.result;
-      if(file.size>backupLimit){notify(c=>c.invalidBackup,"backup");return;}
-      previewBackup(await file.text());
+      if(file.size>backupLimit)throw new Error();
+      const handle=file.open(FileMode.ReadOnly);
+      try {
+        const bytes=handle.readBytes(backupLimit+1);
+        if(bytes.length>backupLimit)throw new Error();
+        previewBackup(new TextDecoder("utf-8",{fatal:true}).decode(bytes));
+      } finally { handle.close(); }
     }catch(e){
-      if(!String(e).toLowerCase().includes("cancel"))notify(c=>c.invalidBackup,"backup");
+      if(pending===backupPicker.current && !String(e).toLowerCase().includes("cancel"))notify(c=>c.invalidBackup,"backup");
     }
   }
   async function saveBackupFile(){
@@ -499,17 +556,20 @@ export default function App(){
         const file=new File(Paths.cache,filename);
         file.create({overwrite:true});
         file.write(output);
-        await Share.share({url:file.uri});
+        try {await Share.share({url:file.uri});}
+        finally {file.delete();}
       }
     }catch(error){
       if(!String(error).toLowerCase().includes("cancel"))notify(()=>m.exportError,"backup");
     }
   }
   function restoreConfirmed(){
-    if(!backupPreview)return;
-    const replacement=backupPreview;
-    changeStore(current=>updateProfile(current,profile.id,replacement),updated=>{
-      setBackupPreview(undefined);setJson("");resetDiscovery(activeProfile(updated).history);
+    if(!backupPreview || backupPreview.owner!==profile.id)return;
+    const {owner,data:replacement}=backupPreview;
+    setBackupPreview(undefined);
+    changeStore(current=>current.activeId===owner ? updateProfile(current,owner,replacement) : current,updated=>{
+      if(updated.activeId!==owner)return;
+      setJson("");resetDiscovery(activeProfile(updated).history);
       notify(c=>c.applied(replacement.criteria.region,replacement.history.entries.length,replacement.criteria.providers.length),"backup");
     });
   }
@@ -534,6 +594,8 @@ export default function App(){
     catch{notify(c=>c.unsavedLanguage,"language");}
   }
   const settingsBack=()=>{
+    if(pinBusy)return;
+    if(pinForm){clearPinForm();return;}
     if(backupPreview){setBackupPreview(undefined);return;}
     if(panel){searchRequest.current?.abort();setSearching(false);setPanel(undefined);}
     else closeSettings();
@@ -542,6 +604,51 @@ export default function App(){
     const item={id:entry.id,title:entry.title,overview:"",release_date:"",vote_average:0,genre_ids:entry.genres};
     return item.id>=demoOffset?localFilm(item,t):item;
   }):searchResults;
+
+  const pinInput=(field:typeof pinField,label:string,value:string)=><Action
+    label={`${label}  ${"•".repeat(value.length)}`.trimEnd()}
+    selected={pinField===field} onPress={()=>setPinField(field)} disabled={pinBusy}/>;
+  const updatePin={current:setPin,new:setNewPin,confirm:setConfirmPin}[pinField];
+  const pinFields=pinForm && <View style={styles.section}>
+    <Text accessibilityRole="header" style={styles.sectionTitle}>{pinForm.target.id==="default"?m.family:pinForm.target.name}</Text>
+    {pinForm.target.pin && pinInput("current",m.currentPin,pin)}
+    {pinForm.kind==="edit" && <>
+      {pinInput("new",m.newPin,newPin)}
+      {pinInput("confirm",m.confirmPin,confirmPin)}
+    </>}
+    <View style={styles.actions}>
+      {"1234567890".split("").map(digit=><Action key={digit} label={digit} disabled={pinBusy}
+        onPress={()=>updatePin(value=>value.length<4?value+digit:value)}/>)}
+      <Action label={m.erasePinDigit} disabled={pinBusy} onPress={()=>updatePin(value=>value.slice(0,-1))}/>
+    </View>
+    {feedback("pin")}
+    <Action label={t.confirm} onPress={()=>submitPin()} disabled={pinBusy} primary preferred={tv}/>
+    {pinForm.kind==="edit" && pinForm.target.pin &&
+      <Action label={m.removePin} onPress={()=>submitPin(true)} disabled={pinBusy}/>}
+    <Action label={t.cancel} onPress={clearPinForm} disabled={pinBusy}/>
+  </View>;
+  const profileChoices=<>
+    {store.profiles.map((item,index)=><Action key={item.id} label={item.id==="default"?m.family:item.name}
+      selected={profileReady && item.id===profile.id} preferred={tv && !profileReady && index===0}
+      disabled={pinBusy} onPress={()=>chooseProfile(item)}/>)}
+    <TextInput style={styles.input} accessibilityLabel={m.profileName} placeholder={m.profileName} maxLength={40}
+      placeholderTextColor={tv?colors.ice:colors.slate} value={profileName} onChangeText={setProfileName}/>
+    <Action label={m.addProfile} disabled={pinBusy || !profileName.trim()} onPress={()=>{
+      try {
+        createProfile(stored.current,profileName);
+        changeProfile(current=>createProfile(current,profileName));
+      } catch {notify(()=>m.badProfileName,"pin");}
+    }}/>
+    {feedback("pin")}
+  </>;
+  if(!profileReady) return <InsetsView style={styles.safe}>
+    <ScrollView contentContainerStyle={styles.settingsContent} keyboardShouldPersistTaps="handled">
+      <Signature/>
+      <Text accessibilityRole="header" style={styles.title}>{m.chooseProfile}</Text>
+      {hydrated ? pinFields ?? profileChoices : <Text style={styles.meta}>{loadFailed?m.diskError:m.pending}</Text>}
+      {loadFailed && <Action label={m.retry} onPress={hydrate} preferred={tv}/>}
+    </ScrollView>
+  </InsetsView>;
 
   return <InsetsView style={styles.safe}>
     <StatusBar barStyle={tv?"light-content":"dark-content"} hidden={tv}/>
@@ -572,12 +679,6 @@ export default function App(){
     </Modal>}
     {preload && <PreparedPlayer onReady={setPrepared}/>}
     {video && <Trailer close={()=>setVideo(false)} prepared={preload?prepared:undefined} t={t}/>}
-    {youtube && <Modal visible onRequestClose={()=>setYouTube(null)}>
-      <InsetsView style={[styles.safe,{backgroundColor:colors.night}]}><View style={styles.videoPage}>
-        <YouTube id={youtube.id} requestedAt={youtube.requestedAt} t={t}/>
-        <Action label={t.back} onPress={()=>setYouTube(null)} preferred={tv} primary/>
-      </View></InsetsView>
-    </Modal>}
     {classification && <Modal visible onRequestClose={()=>setClassification(null)}>
       <InsetsView style={styles.safe}><ScrollView contentContainerStyle={styles.settingsContent}>
         <Text accessibilityRole="header" style={styles.title}>{classification==="seen"?t.seen:t.rejected}</Text>
@@ -600,7 +701,11 @@ export default function App(){
           <Text style={styles.overview}>{t.slogan}</Text>
           <View style={styles.section}>
             <Text accessibilityRole="header" style={styles.sectionTitle}>{t.data}</Text>
+            <Image source={require("./assets/brand/tmdb.png")} style={{width:120,height:16}} contentFit="contain"
+              accessible accessibilityLabel="TMDB"/>
             <Text style={styles.overview}>{t.tmdbCredit}</Text>
+            <Text style={styles.overview}>{m.source}</Text>
+            <Text style={styles.overview}>{m.externalVideoInfo}</Text>
             <Text accessibilityRole="header" style={styles.sectionTitle}>{t.videoCredit}</Text>
             <Text style={styles.overview}>{t.blenderCredit}</Text>
           </View>
@@ -615,7 +720,7 @@ export default function App(){
           {panel==="search" && <View style={styles.section}>
             <TextInput value={query} onChangeText={setQuery} accessibilityLabel={m.searchHint} placeholder={m.searchHint}
               placeholderTextColor={tv?colors.ice:colors.slate} style={styles.input}
-              returnKeyType="search" onSubmitEditing={()=>void runSearch()}/>
+              maxLength={120} returnKeyType="search" onSubmitEditing={()=>void runSearch()}/>
             <Action label={searching?m.searching:m.submit} disabled={searching || !query.trim()} onPress={()=>void runSearch()}/>
             {feedback("search")}
           </View>}
@@ -624,11 +729,11 @@ export default function App(){
         :panel==="profiles"?<ScrollView key="profiles" contentContainerStyle={styles.settingsContent} keyboardShouldPersistTaps="handled">
           <Text accessibilityRole="header" style={styles.title}>{m.profiles}</Text>
           <Action label={t.backSettings} onPress={settingsBack} preferred={tv} primary/>
-          {store.profiles.map(item=><Action key={item.id} label={item.id==="default"?m.family:item.name}
-            selected={item.id===profile.id} onPress={()=>changeProfile(current=>selectProfile(current,item.id))}/>)}
-          <TextInput style={styles.input} accessibilityLabel={m.profileName} placeholder={m.profileName} maxLength={40}
-            placeholderTextColor={tv?colors.ice:colors.slate} value={profileName} onChangeText={setProfileName}/>
-          <Action label={m.addProfile} disabled={!profileName.trim()} onPress={()=>changeProfile(current=>createProfile(current,profileName))}/>
+          {pinFields ?? <>
+          {profileChoices}
+          <Action label={m.managePin} onPress={()=>{
+            clearPinForm();setPinField(profile.pin?"current":"new");setPinForm({kind:"edit",target:profile});
+          }}/>
           <View style={styles.section}>
             <Text accessibilityRole="header" style={styles.sectionTitle}>{m.criteria}</Text>
             <Text style={styles.meta}>{m.region}</Text>
@@ -649,6 +754,7 @@ export default function App(){
             <Action label={m.save} onPress={saveCriteria}/>
             {feedback("criteria")}
           </View>
+          </>}
         </ScrollView>:<ScrollView key="settings" contentContainerStyle={styles.settingsContent} keyboardShouldPersistTaps="handled">
           <Text accessibilityRole="header" style={styles.title}>{t.settings}</Text>
           <View style={styles.actions}>
@@ -675,18 +781,12 @@ export default function App(){
           </View>
           <View style={styles.section}>
             <Text accessibilityRole="header" style={styles.sectionTitle}>{t.players}</Text>
-            {supportsYouTube?<Action label={t.testYoutube} onPress={()=>{closeSettings();openYouTube("YE7VzlLtp-4");}}/>:
-              <Text style={styles.meta}>{t.ytUnavailable}</Text>}
             <Action label={preload?t.disablePreload:t.preload} onPress={()=>setPreload(!preload)}/>
           </View>
           <View style={styles.section}>
             <Text accessibilityRole="header" style={styles.sectionTitle}>{t.catalog}</Text>
-            <TextInput value={token} onChangeText={value=>{
-              profileTokens.current.set(profile.id,value);
-              setToken(value);
-            }} secureTextEntry autoCapitalize="none"
-              accessibilityLabel={t.token} placeholder={t.tokenHint} placeholderTextColor={tv?colors.ice:colors.slate} style={styles.input}/>
-            <Action label={busy?t.reload:t.load} onPress={()=>void loadCatalogue()}/>
+            {endpoint?<Action label={busy?t.reload:t.load} onPress={()=>void loadCatalogue(true)}/>:
+              <Text style={styles.meta}>{t.catalogueUnavailable}</Text>}
             {feedback("catalogue")}
           </View>
           <View style={styles.section}>
@@ -698,6 +798,7 @@ export default function App(){
             {(!tv || Platform.OS==="android") && <Action label={m.chooseFile} disabled={!hydrated} onPress={()=>void pickBackup()}/>}
             {backupPreview && <View style={styles.section}>
               <Text accessibilityRole="header" style={styles.sectionTitle}>{m.importTitle}</Text>
+              <Text style={styles.meta}>{profile.id==="default"?m.family:profile.name}</Text>
               <Text style={styles.overview}>{m.importBody}</Text>
               <View style={styles.actions}>
                 <Action label={t.cancel} onPress={()=>setBackupPreview(undefined)} preferred={tv}/>
@@ -716,22 +817,7 @@ export default function App(){
             </>}
             {feedback("backup")}
           </View>
-          <View style={styles.section}>
-            <Text accessibilityRole="header" style={styles.sectionTitle}>Google Drive</Text>
-            <TextInput value={googleClient} onChangeText={setGoogleClient} autoCapitalize="none"
-              accessibilityLabel={t.oauth} placeholder={t.oauth} placeholderTextColor={tv?colors.ice:colors.slate} style={styles.input}/>
-            <Action label={t.code} onPress={()=>
-              void driveDeviceCode(googleClient.trim()).then(code=>notify(()=>`Google · ${code.url} · ${code.userCode}`,"google"))
-                .catch(e=>notify(c=>requestError(e,c),"google"))}/>
-            {feedback("google")}
-            <TextInput value={driveToken} onChangeText={setDriveToken} secureTextEntry autoCapitalize="none"
-              accessibilityLabel={t.drive} placeholder={t.drive} placeholderTextColor={tv?colors.ice:colors.slate} style={styles.input}/>
-            <Action label={t.testDrive} onPress={()=>{
-              const value=driveToken.trim();setDriveToken("");
-              if(value)void driveProbe(value).then(count=>notify(c=>c.backups(count),"drive")).catch(e=>notify(c=>requestError(e,c),"drive"));
-            }}/>
-          </View>
-          {feedback("drive")}
+
         </ScrollView>}
       </InsetsView>
     </Modal>

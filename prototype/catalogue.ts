@@ -9,11 +9,11 @@ export function searchLocal(films: Film[], query: string) {
   return term ? films.filter(film => normalise(film.title).includes(term)).slice(0, 20) : [];
 }
 
-export async function searchMovies(token: string, query: string, language: Language, signal: AbortSignal) {
+export async function searchMovies(endpoint: string, query: string, language: Language, signal: AbortSignal) {
   const params = new URLSearchParams({
     query: query.trim(), language: language === "fr" ? "fr-FR" : "en-US", include_adult: "false",
   });
-  const response = await tmdb(token, `search/movie?${params}`, signal);
+  const response = await tmdb(endpoint, `search/movie?${params}`, signal);
   return movieResults(response.results);
 }
 
@@ -22,8 +22,8 @@ export function movieResults(results: unknown): Film[] {
   return results.filter(film => Number.isSafeInteger(film?.id) && film.id > 0 && film.id <= 2_147_483_647 && typeof film.title === "string");
 }
 
-export async function movieOffer(token: string, id: number, country: string, signal: AbortSignal) {
-  const data = await tmdb(token, `movie/${id}/watch/providers`, signal);
+export async function movieOffer(endpoint: string, id: number, country: string, signal: AbortSignal) {
+  const data = await tmdb(endpoint, `movie/${id}/watch/providers`, signal);
   const offer = data.results?.[country];
   if (!offer || typeof offer.link !== "string") return undefined;
   let link: URL;
@@ -33,7 +33,7 @@ export async function movieOffer(token: string, id: number, country: string, sig
   if (link.origin !== "https://www.themoviedb.org" ||
       !(link.pathname === prefix || link.pathname.startsWith(prefix + "-") || link.pathname.startsWith(prefix + "/")))
     return undefined;
-  const providers = [...new Set(["flatrate", "free", "ads", "rent", "buy"].flatMap(kind =>
+  const providers = [...new Set(["flatrate", "free"].flatMap(kind =>
     Array.isArray(offer[kind]) ? offer[kind].map((item: {provider_name?: unknown}) => item?.provider_name)
       .filter((name: unknown): name is string => typeof name === "string") : []))];
   return providers.length ? {url: link.href, providers} : undefined;

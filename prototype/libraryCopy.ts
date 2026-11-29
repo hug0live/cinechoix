@@ -2,6 +2,10 @@ const fr = {
   search:"Recherche", searchHint:"Titre du film", submit:"Rechercher", searching:"Recherche en cours…",
   favorites:"Favoris", add:"Ajouter aux favoris", remove:"Retirer des favoris", noFavorites:"Ajoutez un film depuis sa fiche.",
   profiles:"Profils et critères", profileName:"Nom du nouveau profil", addProfile:"Créer le profil", family:"Famille",
+  chooseProfile:"Choisir un profil", badProfileName:"Choisissez un nom de profil unique, sur une seule ligne.",
+  managePin:"Gérer le PIN du profil", currentPin:"PIN actuel", newPin:"Nouveau PIN à quatre chiffres",
+  confirmPin:"Confirmer le nouveau PIN", removePin:"Supprimer le PIN", badPin:"PIN incorrect.", erasePinDigit:"Effacer un chiffre",
+  pinMismatch:"Saisissez deux fois le même PIN à quatre chiffres.", pinSaved:"Protection du profil mise à jour.",
   criteria:"Critères du profil", region:"Pays (code à deux lettres)", runtime:"Durée maximale (min, 0 = sans limite)",
   minYear:"À partir de l’année (0 = sans limite)", maxYear:"Jusqu’à l’année (0 = sans limite)",
   platforms:"Plateformes", genres:"Genres", save:"Enregistrer les critères", saved:"Critères enregistrés.",
@@ -13,11 +17,17 @@ const fr = {
   like:"Aimé", dislike:"Pas aimé", neutral:"Pas d’avis", returnDiscovery:"Revenir à la découverte",
   offer:"Voir les offres", checkingOffer:"Recherche des offres…", noOffer:"Aucune offre indiquée pour ce pays.",
   source:"Disponibilités fournies par JustWatch via TMDB.", demoWatch:"Voir le film Blender",
+  trailerUnavailable:"Impossible d’ouvrir la bande-annonce sur cet appareil.",
+  externalVideoInfo:"Les bandes-annonces s’ouvrent sur YouTube, qui peut diffuser ses propres annonces.",
 };
 const en: typeof fr = {
   search:"Search", searchHint:"Movie title", submit:"Search movies", searching:"Searching…",
   favorites:"Favorites", add:"Add to favorites", remove:"Remove from favorites", noFavorites:"Add a movie from its details screen.",
   profiles:"Profiles and filters", profileName:"New profile name", addProfile:"Create profile", family:"Family",
+  chooseProfile:"Choose a profile", badProfileName:"Choose a unique profile name on one line.",
+  managePin:"Manage profile PIN", currentPin:"Current PIN", newPin:"New four-digit PIN",
+  confirmPin:"Confirm new PIN", removePin:"Remove PIN", badPin:"Incorrect PIN.", erasePinDigit:"Erase a digit",
+  pinMismatch:"Enter the same four-digit PIN twice.", pinSaved:"Profile protection updated.",
   criteria:"Profile filters", region:"Country (two-letter code)", runtime:"Maximum length (min, 0 = unlimited)",
   minYear:"From year (0 = unlimited)", maxYear:"To year (0 = unlimited)",
   platforms:"Streaming services", genres:"Genres", save:"Save filters", saved:"Filters saved.",
@@ -29,6 +39,8 @@ const en: typeof fr = {
   like:"Liked it", dislike:"Disliked it", neutral:"No opinion", returnDiscovery:"Back to discovery",
   offer:"See streaming offers", checkingOffer:"Checking availability…", noOffer:"No offer was found for this country.",
   source:"Availability provided by JustWatch via TMDB.", demoWatch:"Watch the Blender film",
+  trailerUnavailable:"Unable to open the trailer on this device.",
+  externalVideoInfo:"Trailers open on YouTube, which may show its own ads.",
 };
 export const libraryCopy = {fr, en};
 

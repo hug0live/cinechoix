@@ -16,15 +16,15 @@ parser.add_argument("target", choices=["tv", "mobile"])
 parser.add_argument("capture_prefix", nargs="?")
 mode = parser.add_mutually_exclusive_group()
 mode.add_argument("--mvp", action="store_true", help="Parcours données et recherche sur un émulateur jetable")
+mode.add_argument("--pin", action="store_true", help="Protection d’un profil sur un émulateur jetable")
 mode.add_argument("--benchmark-cards", action="store_true", help="5 démarrages à froid et 10 changements de fiche")
 mode.add_argument("--soak-seconds", type=int, help="50 transitions réparties sur cette durée")
-mode.add_argument("--youtube-trials", type=int, choices=range(1, 11), help="Essais du lecteur YouTube officiel")
 parser.add_argument("--physical", action="store_true", help="Appareil physique disponible pour le test")
 args = parser.parse_args()
 if not args.physical and not re.fullmatch(r"emulator-\d+", args.serial):
     parser.error("Sélectionner un émulateur ou ajouter --physical pour un appareil disponible")
-if args.mvp and not re.fullmatch(r"emulator-\d+", args.serial):
-    parser.error("Le scénario MVP crée un profil de test sur un émulateur uniquement")
+if (args.mvp or args.pin) and not re.fullmatch(r"emulator-\d+", args.serial):
+    parser.error("Ce scénario crée un profil de test sur un émulateur uniquement")
 if args.soak_seconds is not None and args.soak_seconds < 1:
     parser.error("--soak-seconds doit être positif")
 
@@ -115,35 +115,67 @@ def soak(seconds):
     screenshot("soak-fin")
 
 
-def youtube_trials(count):
-    print(json.dumps({"phase": "before", **memory_snapshot()}), flush=True)
-    for attempt in range(1, count + 1):
+def choose_family():
+    tap(find("Famille"))
+
+def run_pin():
+    name = f"Phase4-{int(time.time())}"
+
+    def profiles():
         if target == "tv":
             key(19)
         else:
             tap(find("Réglages"))
-        find("Langue de l’interface · Français")
-        tap(find("Essayer le lecteur officiel YouTube"))
-        deadline = time.monotonic() + 35
-        outcome = "aucun événement PLAYING dans le délai"
-        prefixes = ("YouTube en lecture", "Erreur du lecteur YouTube", "Lecture automatique refusée")
-        while time.monotonic() < deadline:
-            status = next((n.get("text", "") for n in tree()
-                           if n.get("text", "").startswith(prefixes)), None)
-            if status:
-                outcome = status
-                break
-        value = re.search(r"(\d+) ms$", outcome)
-        if attempt == 1 or not value:
-            screenshot(f"youtube-{attempt}")
+        tap(find("Profils et critères"))
+
+    def enter(code):
+        for digit in code:
+            tap(find(digit))
+
+    profiles()
+    tap(find("Nom du nouveau profil"))
+    run("shell", "input", "text", name)
+    if b"mInputShown=true" in run("shell", "dumpsys", "input_method"):
         key(4)
-        find("Big Buck Bunny")
-        time.sleep(3)
-        print(json.dumps({"attempt": attempt, "outcome": outcome,
-                          "playing_ms": int(value[1]) if value else None,
-                          "after_close": memory_snapshot()}, ensure_ascii=False), flush=True)
-        if not value:
-            break
+    tap(find("Créer le profil"))
+    find("Big Buck Bunny")
+    profiles()
+    tap(find("Gérer le PIN du profil"))
+    enter("0123")
+    find("Nouveau PIN à quatre chiffres  ••••")
+    tap(find("Confirmer le nouveau PIN"))
+    enter("0123")
+    tap(find("Valider"))
+    find("Protection du profil mise à jour.")
+
+    run("shell", "am", "force-stop", package)
+    run("shell", "am", "start", "-W", "-n", f"{package}/.MainActivity")
+    tap(find(name))
+    enter("9999")
+    tap(find("Valider"))
+    find("PIN incorrect.")
+    assert not any(node.get("text") == "Big Buck Bunny" for node in tree())
+    enter("0123")
+    tap(find("Valider"))
+    find("Big Buck Bunny")
+
+    profiles()
+    tap(find("Gérer le PIN du profil"))
+    enter("9999")
+    tap(find("Supprimer le PIN"))
+    find("PIN incorrect.")
+    enter("0123")
+    tap(find("Nouveau PIN à quatre chiffres"))
+    enter("4321")
+    tap(find("Confirmer le nouveau PIN"))
+    enter("4321")
+    tap(find("Valider"))
+    find("Protection du profil mise à jour.")
+    tap(find("Gérer le PIN du profil"))
+    enter("4321")
+    tap(find("Supprimer le PIN"))
+    find("Protection du profil mise à jour.")
+    print(f"{target} · création, masque, refus, démarrage à froid, modification et suppression du PIN vérifiés")
 
 
 def benchmark_cards():
@@ -154,6 +186,7 @@ def benchmark_cards():
         total = re.search(r"TotalTime:\s*(\d+)", launch)
         if not total or "Status: ok" not in launch:
             raise RuntimeError(launch)
+        choose_family()
         time.sleep(5)
         runs.append({"activity_ms": int(total[1]), **memory_snapshot()})
     find("Big Buck Bunny")
@@ -277,6 +310,7 @@ def run_mvp():
     scroll_to("Sauvegarde v1 appliquée · CA · 1 films · 1 plateformes")
     run("shell", "am", "force-stop", package)
     run("shell", "am", "start", "-W", "-n", f"{package}/.MainActivity")
+    tap(find(profile_name))
     find("Big Buck Bunny")
     settings()
     tap(find("Favoris"))
@@ -290,16 +324,17 @@ if args.benchmark_cards:
 
 run("shell", "am", "force-stop", package)
 run("shell", "am", "start", "-W", "-n", f"{package}/.MainActivity")
+choose_family()
 find("Big Buck Bunny")
 if args.mvp:
     run_mvp()
     raise SystemExit(0)
+if args.pin:
+    run_pin()
+    raise SystemExit(0)
 find("5 fiche(s) d’avance")
 if args.soak_seconds:
     soak(args.soak_seconds)
-    raise SystemExit(0)
-if args.youtube_trials:
-    youtube_trials(args.youtube_trials)
     raise SystemExit(0)
 screenshot("fiche")
 if target == "tv":
@@ -373,6 +408,7 @@ if target == "tv":
 find("5 movies ahead")
 run("shell", "am", "force-stop", package)
 run("shell", "am", "start", "-W", "-n", f"{package}/.MainActivity")
+tap(find("Family"))
 find("5 movies ahead")
 if target == "tv":
     key(19)

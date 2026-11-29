@@ -5,19 +5,20 @@
   "main": "index.ts",
   "scripts": {
     "check": "tsc --noEmit",
-    "test": "node --experimental-strip-types --test *.test.ts"
+    "test": "node --experimental-strip-types --test *.test.ts relay/*.test.mjs"
   },
   "dependencies": {
+    "@noble/hashes": "1.8.0",
     "@react-native-tvos/config-tv": "0.1.7",
     "expo": "56.0.24",
+    "expo-crypto": "56.0.5",
     "expo-file-system": "56.0.11",
     "expo-image": "56.0.13",
     "expo-intent-launcher": "56.0.4",
     "expo-splash-screen": "56.0.16",
     "expo-video": "56.1.4",
     "react": "19.2.3",
-    "react-native": "npm:react-native-tvos@0.85.3-3",
-    "react-native-webview": "13.16.1"
+    "react-native": "npm:react-native-tvos@0.85.3-3"
   },
   "devDependencies": {
     "@types/node": "^24",
