@@ -152,6 +152,10 @@ export function updateProfile(store: ProfileStore, id: string,
   return {...store, profiles: store.profiles.map(item => item.id === id ? profile : item)};
 }
 
+export function updateProfileHistory(store: ProfileStore, id: string, update: (history: History) => History) {
+  return updateProfile(store,id,{history:update(profileById(store,id).history)});
+}
+
 function storeFrom(value: unknown): ProfileStore {
   if (!record(value) || value.version !== 1 || typeof value.activeId !== "string" || !Array.isArray(value.profiles))
     throw new Error("Données de profils invalides.");

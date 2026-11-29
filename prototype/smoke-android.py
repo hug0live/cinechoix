@@ -3,8 +3,10 @@
 import argparse
 import json
 import re
+import shlex
 import statistics
 import subprocess
+import tempfile
 import time
 import xml.etree.ElementTree as xml
 
@@ -13,6 +15,7 @@ parser.add_argument("serial")
 parser.add_argument("target", choices=["tv", "mobile"])
 parser.add_argument("capture_prefix", nargs="?")
 mode = parser.add_mutually_exclusive_group()
+mode.add_argument("--mvp", action="store_true", help="Parcours données et recherche sur un émulateur jetable")
 mode.add_argument("--benchmark-cards", action="store_true", help="5 démarrages à froid et 10 changements de fiche")
 mode.add_argument("--soak-seconds", type=int, help="50 transitions réparties sur cette durée")
 mode.add_argument("--youtube-trials", type=int, choices=range(1, 11), help="Essais du lecteur YouTube officiel")
@@ -20,6 +23,8 @@ parser.add_argument("--physical", action="store_true", help="Appareil physique d
 args = parser.parse_args()
 if not args.physical and not re.fullmatch(r"emulator-\d+", args.serial):
     parser.error("Sélectionner un émulateur ou ajouter --physical pour un appareil disponible")
+if args.mvp and not re.fullmatch(r"emulator-\d+", args.serial):
+    parser.error("Le scénario MVP crée un profil de test sur un émulateur uniquement")
 if args.soak_seconds is not None and args.soak_seconds < 1:
     parser.error("--soak-seconds doit être positif")
 
@@ -171,6 +176,114 @@ def benchmark_cards():
                       "final": memory_snapshot()}, indent=2))
 
 
+
+def run_mvp():
+    def settings():
+        if target == "tv":
+            key(19)
+        else:
+            tap(find("Réglages"))
+        find("Profils et critères")
+
+    def enter_text(value):
+        for index in range(0, len(value), 48):
+            chunk = value[index:index + 48].replace(" ", "%s")
+            run("shell", "input", "text", shlex.quote(chunk))
+            time.sleep(.15)
+
+    def hide_keyboard():
+        if b"mInputShown=true" in run("shell", "dumpsys", "input_method"):
+            key(4)
+
+    def fill(label, value):
+        tap(find(label))
+        enter_text(value)
+        assert find(label).get("text") == value, f"Saisie de {label} incomplète"
+        if target == "tv":
+            key(4)
+
+    def scroll_to(label):
+        width, height = map(int, re.findall(r"(\d+)x(\d+)", run("shell", "wm", "size").decode())[-1])
+        for start,end in ((height*4//5,height//4),(height//4,height*4//5)):
+            for _ in range(8):
+                match = next((node for node in tree()
+                              if label in (node.get("text"), node.get("content-desc"))), None)
+                if match is not None:
+                    return match
+                run("shell", "input", "swipe", str(width//2), str(start), str(width//2), str(end), "400")
+        raise AssertionError(label)
+
+    scroll_to("5 fiche(s) d’avance")
+    settings()
+    tap(find("Profils et critères"))
+    profile_name = "Phase3-" + str(int(time.time()))
+    fill("Nom du nouveau profil", profile_name)
+    tap(find("Créer le profil"))
+    tap(find("Ajouter aux favoris"))
+    find("Retirer des favoris")
+    print(f"{target} · profil et favori créés",flush=True)
+    tap(find("Favoris"))
+    tap(find("Big Buck Bunny"))
+    find("Revenir à la découverte")
+    if target == "tv":
+        key(20)
+        settings()
+        tap(find("Recherche"))
+    else:
+        tap(find("Recherche"))
+    fill("Titre du film", "bunny")
+    tap(find("Rechercher"))
+    tap(find("Big Buck Bunny · 2008"))
+    find("Revenir à la découverte")
+    key(4)
+    settings()
+    print(f"{target} · recherche locale vérifiée",flush=True)
+    archive = {"app":"fr.cinechoix","version":1,"tmdbToken":"fixture-legacy-secret",
+               "filters":{"region":"CA","runtime":120,"minYear":0,"maxYear":0,"providers":[8],"genres":[]},
+               "history":{"entries":[{"id":42,"title":"FixtureImport","status":"seen","liked":True}],
+                          "undoId":0,"undoEntry":None}}
+    payload = json.dumps(archive, separators=(",", ":"))
+    if target == "mobile":
+        filename = f"cineligia-{profile_name}.json"
+        with tempfile.NamedTemporaryFile(mode="w") as fixture:
+            fixture.write(payload)
+            fixture.flush()
+            run("push", fixture.name, f"/sdcard/Download/{filename}")
+
+        def preview():
+            tap(scroll_to("Ouvrir un fichier JSON"))
+            find("Show roots")
+            if not any(n.get("text") == filename for n in tree()):
+                tap(find("Show roots"))
+                tap(find("Downloads"))
+            tap(find(filename))
+    else:
+        tap(scroll_to("Sauvegarde JSON"))
+        enter_text(payload)
+        hide_keyboard()
+        if any(node.get("text") == "Cineligia" for node in tree()):
+            settings()
+        assert scroll_to("Sauvegarde JSON").get("text") == payload, "La saisie du JSON de test est incomplète"
+
+        def preview():
+            tap(scroll_to("Appliquer la sauvegarde"))
+
+    preview()
+    scroll_to("Remplacer les données du profil ?")
+    tap(scroll_to("Annuler"))
+    preview()
+    tap(scroll_to("Valider"))
+    print(f"{target} · confirmation activée",flush=True)
+    scroll_to("Sauvegarde v1 appliquée · CA · 1 films · 1 plateformes")
+    run("shell", "am", "force-stop", package)
+    run("shell", "am", "start", "-W", "-n", f"{package}/.MainActivity")
+    find("Big Buck Bunny")
+    settings()
+    tap(find("Favoris"))
+    find("FixtureImport")
+    assert not any(node.get("text") == "Big Buck Bunny" for node in tree())
+    print(f"{target} · profil, favoris, recherche, import confirmé et persistance vérifiés")
+
 if args.benchmark_cards:
     benchmark_cards()
     raise SystemExit(0)
@@ -178,6 +291,9 @@ if args.benchmark_cards:
 run("shell", "am", "force-stop", package)
 run("shell", "am", "start", "-W", "-n", f"{package}/.MainActivity")
 find("Big Buck Bunny")
+if args.mvp:
+    run_mvp()
+    raise SystemExit(0)
 find("5 fiche(s) d’avance")
 if args.soak_seconds:
     soak(args.soak_seconds)
@@ -241,7 +357,7 @@ find("Interface language · English")
 key(4)
 find("Big Buck Bunny")
 find("5 movies ahead")
-find("OK  Watch" if target == "tv" else "Open Netflix")
+find("OK  Watch" if target == "tv" else "Watch the Blender film")
 screenshot("fiche-en")
 if target == "tv":
     assert find("OK  Watch").get("focused") == "true"

@@ -5,7 +5,7 @@
   "main": "index.ts",
   "scripts": {
     "check": "tsc --noEmit",
-    "test": "node --experimental-strip-types --test model.test.ts"
+    "test": "node --experimental-strip-types --test *.test.ts"
   },
   "dependencies": {
     "@react-native-tvos/config-tv": "0.1.7",

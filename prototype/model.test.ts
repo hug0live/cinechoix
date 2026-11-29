@@ -4,7 +4,7 @@ import {discoverRoute, mergeQueue, readBackup, restoreBackup} from "./model.ts";
 import {copy, demoFilm, requestError, storedLanguage, trailerFor} from "./presentation.ts";
 import {activeProfile, classifyFilm, createProfile, decodeProfiles, encodeProfiles, excludedFilms,
   exportBackup, importBackup, initialProfiles, selectProfile, setFavorite, undoClassification,
-  updateProfile} from "./profiles.ts";
+  updateProfile, updateProfileHistory} from "./profiles.ts";
 
 const backup = {app:"fr.cinechoix", version:1, filters:{region:"FR", runtime:0, minYear:0, maxYear:0, providers:[8], genres:[]},
   history:{entries:[{id:42,title:"Exemple",status:"seen",liked:true}],undoId:0,undoEntry:null}};
@@ -170,4 +170,14 @@ test("l’import refuse les critères, avis, annulations, tailles et profondeurs
   const nested = `${"[".repeat(32)}null${"]".repeat(32)}`;
   assert.throws(() => importBackup(JSON.stringify(backup).replace(/}$/, `,"extra":${nested}}`)));
   assert.throws(() => importBackup(JSON.stringify(backup).replace(/}$/, `,"extra":${nested},"extra":0}`)));
+});
+
+test("une action mise en file conserve son profil après un changement de profil actif", () => {
+  const store = createProfile(initialProfiles(), "Alex");
+  const owner = activeProfile(store).id;
+  const switched = selectProfile(store, "default");
+  const updated = updateProfileHistory(switched, owner, history =>
+    setFavorite(history, {id:42,title:"Exemple"}, true));
+  assert.deepEqual(activeProfile(updated).history.entries, []);
+  assert.equal(activeProfile(selectProfile(updated, owner)).history.entries[0].id, 42);
 });

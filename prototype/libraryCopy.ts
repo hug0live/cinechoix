@@ -1,0 +1,46 @@
+const fr = {
+  search:"Recherche", searchHint:"Titre du film", submit:"Rechercher", searching:"Recherche en cours…",
+  favorites:"Favoris", add:"Ajouter aux favoris", remove:"Retirer des favoris", noFavorites:"Ajoutez un film depuis sa fiche.",
+  profiles:"Profils et critères", profileName:"Nom du nouveau profil", addProfile:"Créer le profil", family:"Famille",
+  criteria:"Critères du profil", region:"Pays (code à deux lettres)", runtime:"Durée maximale (min, 0 = sans limite)",
+  minYear:"À partir de l’année (0 = sans limite)", maxYear:"Jusqu’à l’année (0 = sans limite)",
+  platforms:"Plateformes", genres:"Genres", save:"Enregistrer les critères", saved:"Critères enregistrés.",
+  badCriteria:"Vérifiez les critères saisis.", pending:"Préparation du profil…", diskError:"Les données locales sont inaccessibles.",
+  retry:"Réessayer", importTitle:"Remplacer les données du profil ?", importBody:"Les critères et l’historique actuels seront remplacés.",
+  saveArchive:"Enregistrer le fichier JSON", archiveSaved:"Fichier de sauvegarde enregistré.",
+  chooseFile:"Ouvrir un fichier JSON", share:"Partager le JSON", exportJson:"Afficher le JSON de sauvegarde",
+  exportError:"Impossible de préparer la sauvegarde.", undo:"Annuler le dernier classement", undone:"Classement annulé.",
+  like:"Aimé", dislike:"Pas aimé", neutral:"Pas d’avis", returnDiscovery:"Revenir à la découverte",
+  offer:"Voir les offres", checkingOffer:"Recherche des offres…", noOffer:"Aucune offre indiquée pour ce pays.",
+  source:"Disponibilités fournies par JustWatch via TMDB.", demoWatch:"Voir le film Blender",
+};
+const en: typeof fr = {
+  search:"Search", searchHint:"Movie title", submit:"Search movies", searching:"Searching…",
+  favorites:"Favorites", add:"Add to favorites", remove:"Remove from favorites", noFavorites:"Add a movie from its details screen.",
+  profiles:"Profiles and filters", profileName:"New profile name", addProfile:"Create profile", family:"Family",
+  criteria:"Profile filters", region:"Country (two-letter code)", runtime:"Maximum length (min, 0 = unlimited)",
+  minYear:"From year (0 = unlimited)", maxYear:"To year (0 = unlimited)",
+  platforms:"Streaming services", genres:"Genres", save:"Save filters", saved:"Filters saved.",
+  badCriteria:"Check the filters you entered.", pending:"Loading profile…", diskError:"Local data is unavailable.",
+  retry:"Try again", importTitle:"Replace this profile’s data?", importBody:"This replaces the current filters and history.",
+  saveArchive:"Save JSON backup", archiveSaved:"Backup file saved.",
+  chooseFile:"Open a JSON file", share:"Share JSON", exportJson:"Show backup JSON",
+  exportError:"Could not prepare the backup.", undo:"Undo last rating", undone:"Rating undone.",
+  like:"Liked it", dislike:"Disliked it", neutral:"No opinion", returnDiscovery:"Back to discovery",
+  offer:"See streaming offers", checkingOffer:"Checking availability…", noOffer:"No offer was found for this country.",
+  source:"Availability provided by JustWatch via TMDB.", demoWatch:"Watch the Blender film",
+};
+export const libraryCopy = {fr, en};
+
+export const services = [
+  [8,"Netflix",1796],[119,"Prime Video",9,2100],[381,"Canal+"],[337,"Disney+"],[1899,"HBO Max"],
+  [147,"M6+"],[531,"Paramount+",2303],[350,"Apple TV"],[234,"Arte"],[2670,"Novo19"],
+] as const;
+
+export const categories = [
+  [28,"Action","Action"],[12,"Aventure","Adventure"],[16,"Animation","Animation"],[35,"Comédie","Comedy"],
+  [80,"Crime","Crime"],[99,"Documentaire","Documentary"],[18,"Drame","Drama"],[10751,"Famille","Family"],
+  [14,"Fantastique","Fantasy"],[36,"Histoire","History"],[27,"Horreur","Horror"],[10402,"Musique","Music"],
+  [9648,"Mystère","Mystery"],[10749,"Romance","Romance"],[878,"Science-fiction","Science fiction"],
+  [53,"Thriller","Thriller"],[10752,"Guerre","War"],[37,"Western","Western"],
+] as const;
