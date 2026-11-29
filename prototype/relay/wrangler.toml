@@ -1,0 +1,17 @@
+name = "cineligia-catalogue"
+main = "worker.mjs"
+compatibility_date = "2026-11-29"
+preview_urls = false
+
+[observability]
+enabled = false
+
+[[ratelimits]]
+name = "LIMIT"
+namespace_id = "41151"
+simple = { limit = 120, period = 60 }
+
+[[ratelimits]]
+name = "BUDGET"
+namespace_id = "41152"
+simple = { limit = 600, period = 60 }

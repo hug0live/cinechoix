@@ -11,6 +11,10 @@ local.properties
 *.aab
 tmdb-token.txt
 google-oauth.json
+.dev.vars*
+.env
+.env.*
+!.env.example
 /AGENTS.md
 /VALIDATION.md
 /docs/superpowers/
