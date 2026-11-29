@@ -33,7 +33,7 @@ export default {
         return failure(429);
       if (!(await env.QUOTA.getByName('tmdb').reserve())) return failure(429);
       const upstream = await fetch(target, {
-        headers:{Authorization:`Bearer ${env.TMDB_TOKEN}`,Accept:'application/json','User-Agent':'Cineligia (Majoly)'}, redirect:'error',
+        headers:{Authorization:`Bearer ${env.TMDB_TOKEN}`,Accept:'application/json','User-Agent':'Cineligia (Majoly)'}, redirect:'manual',
         signal:AbortSignal.timeout(8000), cache:'no-store',
       });
       if (!upstream.ok) {

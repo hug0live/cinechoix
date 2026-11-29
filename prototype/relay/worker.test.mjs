@@ -13,7 +13,7 @@ test('le relais envoie uniquement les en-têtes serveur à TMDB', async ({mock})
   const upstream = mock.method(globalThis,'fetch', async (url, options) => {
     assert.equal(String(url), 'https://api.themoviedb.org/3/search/movie?query=A%26B&language=fr-FR&include_adult=false');
     assert.deepEqual(options.headers, {Authorization:'Bearer synthetic-secret', Accept:'application/json','User-Agent':'Cineligia (Majoly)'});
-    assert.equal(options.redirect, 'error');
+    assert.equal(options.redirect, 'manual');
     assert.equal(options.cache, 'no-store');
     return Response.json({results:[]}, {headers:{'Set-Cookie':'internal=1'}});
   });
@@ -22,6 +22,14 @@ test('le relais envoie uniquement les en-têtes serveur à TMDB', async ({mock})
   assert.equal(response.headers.get('set-cookie'),null);
   assert.equal(response.headers.get('cache-control'),'no-store');
   assert.deepEqual(await response.json(),{results:[]});
+  assert.equal(upstream.mock.callCount(),1);
+});
+
+test('refuse une redirection TMDB sans transmettre sa destination', async ({mock}) => {
+  const upstream = mock.method(globalThis,'fetch', async () => Response.redirect('https://other.example'));
+  const response = await worker.fetch(request('/movie/42'),env);
+  assert.equal(response.status,503);
+  assert.equal(response.headers.get('location'),null);
   assert.equal(upstream.mock.callCount(),1);
 });
 
