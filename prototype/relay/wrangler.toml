@@ -1,5 +1,5 @@
 name = "cineligia-catalogue"
-main = "worker.mjs"
+main = "entrypoint.mjs"
 compatibility_date = "2026-11-29"
 workers_dev = false
 preview_urls = false
@@ -16,3 +16,12 @@ simple = { limit = 120, period = 60 }
 name = "BUDGET"
 namespace_id = "41152"
 simple = { limit = 600, period = 60 }
+
+
+[[durable_objects.bindings]]
+name = "QUOTA"
+class_name = "CatalogueBudget"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["CatalogueBudget"]

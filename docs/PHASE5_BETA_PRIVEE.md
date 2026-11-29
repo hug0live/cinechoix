@@ -36,31 +36,42 @@ Ouvrir Cineligia depuis le lanceur. `install -r` conserve les données du protot
 
 Noter « réussi », « échec » ou « non testé » pour chaque étape. Utiliser des profils de test et garder relevés, archives et captures hors Git. Les essais physiques et fournisseur du candidat sont à faire. [Protocole technique](validation-cinechoix-2.md) · [Fixture Java v1](../prototype/fixtures/java-backup-v1.json)
 
-## TMDB et Cloudflare
+## Catalogue TMDB et relais Cloudflare
 
-Le [message en anglais](TMDB_REQUEST.md) est prêt à envoyer par le titulaire du projet. Il demande aussi comment traiter les titres et genres conservés dans les exports. Le titulaire enregistre ensuite Cineligia dans les réglages développeur TMDB et conserve l’**API Read Access Token** côté serveur. Saisir la valeur brute, sans préfixe `Bearer`. L’application reçoit seulement une origine HTTPS via `EXPO_PUBLIC_CATALOGUE_URL` lors de la compilation. [Authentification TMDB](https://developer.themoviedb.org/docs/authentication-application) · [Conditions API](https://www.themoviedb.org/api-terms-of-use)
+Origine prévue `https://api-cineligia.majoly.app`. Le [message à TMDB](TMDB_REQUEST.md) demande confirmation du relais public et de la conservation des champs de catalogue dans les choix locaux et exports. L’accès développeur gratuit est non commercial et soumis à attribution. Les conditions API limitent le cache du contenu TMDB à six mois. Le relais ne conserve ni réponse TMDB, ni recherche, ni IP. Il utilise `cache: no-store` en amont et `Cache-Control: no-store` en aval. Les images restent chargées sur le CDN TMDB avec le cache mémoire client. Majoly a retenu la licence développeur pour l’essai non commercial privé. Aucune confirmation spécifique de TMDB sur la façade publique ou les champs TMDB conservés dans les exports v1 n’a été reçue. [Conditions TMDB](https://www.themoviedb.org/api-terms-of-use) · [FAQ TMDB](https://developer.themoviedb.org/docs/faq)
 
-**Préparation locale**, depuis `prototype/`. Le dry run vérifie le paquet sans connexion à un compte, sans jeton et sans téléversement.
+### Protection et coût
+
+Le Worker conserve sa liste de routes de lecture et ses plafonds approximatifs de 120/minute par IP et 600/minute par point de présence. Les appels admis franchissent ensuite un budget mondial par jeton, via un objet SQLite unique qui réserve les deux compteurs dans une écriture atomique. Maximum **8 appels amont par seconde UTC et 5 000 par jour UTC**. Deux secondes adjacentes peuvent laisser passer jusqu’à 16 appels rapprochés. Une panne ou un quota Cloudflare épuisé peut rendre le catalogue indisponible. Si l’exécution atteint le Worker, une panne du limiteur renvoie 503 sans appeler TMDB. Les erreurs ou délais en amont consomment la réservation, et un 429 amont reste un 429.
+
+L’objet ne stocke qu’une ligne de compteurs. L’application effectue un RPC au plus par appel Worker valide et le compteur écrit une ligne au plus par réservation. Workers Free et Durable Objects Free limitent chacun leur nombre de requêtes à 100 000/jour par compte et le SQLite Free permet 100 000 lignes écrites/jour. Le trafic abusif, y compris rejeté, peut épuiser un quota Cloudflare. Conserver le compte sur Free et vérifier l’usage agrégé des limites avant activation. [Workers Free](https://developers.cloudflare.com/workers/platform/limits/) · [Durable Objects Free](https://developers.cloudflare.com/durable-objects/platform/pricing/) · [Limites TMDB](https://developer.themoviedb.org/docs/rate-limiting)
+
+Les tests ciblés couvrent la seconde UTC, minuit UTC et le refus avant appel amont. Dans le runtime Wrangler local, un lot de 24 demandes au seul limiteur a produit 8 réservations et 16 refus. Le dry run reconnaît les trois limites et la migration SQLite.
+
+### Essai local et secret serveur
+
+Sur le PC, renseigner la valeur brute de l’API Read Access Token après `TMDB_TOKEN=` dans `prototype/relay/.dev.vars`. Ce fichier est en mode `0600` et ignoré par Git. Garder le jeton hors du terminal, de la conversation et du client Expo. Depuis `prototype/`, lancer le Worker local :
 
 ```sh
-rtk env WRANGLER_SEND_METRICS=false npx wrangler@4.169.1 deploy --dry-run --config relay/wrangler.toml --outdir /tmp/cineligia-worker-check
+rtk env WRANGLER_SEND_METRICS=false npx --yes wrangler@4.169.1 dev --local --ip 127.0.0.1 --port 8794 --config relay/wrangler.toml
 ```
 
-**Procédure distante, à conserver pour une instruction ultérieure.** Après l’accord de TMDB et une autorisation explicite de créer la ressource, sélectionner un compte Workers Free et vérifier le nom `cineligia-catalogue` ainsi que l’absence de route, domaine, déclencheur existant ou aperçu. Le fichier suivi fixe `workers_dev = false` et `preview_urls = false`. Créer un fichier JSON privé hors du dépôt avec des permissions `0600`, contenant uniquement la propriété `TMDB_TOKEN`. Saisir le jeton dans ce fichier avec un éditeur local pour le tenir hors de l’historique shell. La commande ci-dessous publierait la version sur le compte sans route Internet avec cette configuration. Elle est fournie pour la procédure et reste à exécuter après autorisation.
+Sur localhost, vérifier découverte FR, recherche d’un titre connu, détails du film trouvé et disponibilités par pays. Vérifier que les réponses API indiquent `Cache-Control: no-store`. Arrêter le serveur après l’essai. La configuration contient `workers_dev = false`, `preview_urls = false` et aucune route.
+
+Pour créer la version distante **sans route publique** et enregistrer son secret Cloudflare lors du premier déploiement fermé, utiliser la commande ci-dessous depuis `prototype/` sur le compte Free authentifié. Vérifier d’abord que le Worker est nouveau ou qu’il n’a aucune route ou déclencheur. Le jeton est lu depuis le fichier et stocké comme secret Cloudflare. Pour une rotation ultérieure, `wrangler secret put TMDB_TOKEN --config relay/wrangler.toml` demande la valeur de manière interactive et déploie la nouvelle version. Supprimer la copie locale une fois les essais terminés et la saisie distante vérifiée. [Secrets Wrangler](https://developers.cloudflare.com/workers/configuration/secrets/)
 
 ```sh
-rtk env WRANGLER_SEND_METRICS=false npx wrangler@4.169.1 login
-rtk env WRANGLER_SEND_METRICS=false npx wrangler@4.169.1 whoami
-rtk env WRANGLER_SEND_METRICS=false npx wrangler@4.169.1 deploy --config relay/wrangler.toml --secrets-file /chemin/prive/jeton-worker.json
+rtk env WRANGLER_SEND_METRICS=false npx --yes wrangler@4.169.1 deploy --config relay/wrangler.toml --secrets-file relay/.dev.vars
 ```
 
-Pour rendre le catalogue accessible, il faudra une décision séparée sur la route HTTPS et le budget global. Une URL `workers.dev` ouverte reste utilisable par quiconque la trouve, même avec des APK distribués sur invitation. Après autorisation d’un accès, tester le catalogue avec la sonde `probe-integrations.ts tmdb` avant de reconstruire les deux APK avec cette origine. Depuis `prototype/`, utiliser `rtk env EXPO_PUBLIC_CATALOGUE_URL=https://origine-autorisee.example bash build-android-arm.sh tv`, puis la même commande avec `mobile`, en remplaçant l’origine par celle validée. En cas d’abus ou de demande TMDB, retirer la route ou désactiver l’accès, puis révoquer le jeton côté TMDB si nécessaire. [Secrets Wrangler](https://developers.cloudflare.com/workers/configuration/secrets/) · [Route workers.dev](https://developers.cloudflare.com/workers/configuration/routing/workers-dev/)
+Après un essai réel réussi, revue des conditions TMDB pour l’usage public et accord explicite d’ouverture, ajouter un seul domaine personnalisé au Worker `cineligia-catalogue` via **Settings → Domains & Routes → Add → Custom Domain**, pour `api-cineligia.majoly.app`. Vérifier le certificat et la réponse du relais sur cette origine. Préserver les deux Workers des vitrines, les MX/TXT de messagerie, les serveurs de noms et le DS DNSSEC. Conserver la déclaration `[[routes]]` correspondante dans la configuration lors de la future activation pour rendre les déploiements suivants reproductibles. Une route ouverte permet des requêtes anonymes et les limites continuent de s’appliquer. En cas d’abus grave, retirer uniquement cette route. [Domaines personnalisés Cloudflare](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/)
 
-### Vérification ciblée du budget
+Une fois le relais opérationnel, compiler les deux APK depuis `prototype/`. La variable publique contient uniquement l’origine HTTPS.
 
-- Un appel valide peut ouvrir une seule requête amont, avec délai de huit secondes, hôte TMDB fixe, méthodes et paramètres autorisés et refus des redirections. Les rejets, l’absence de secret et les erreurs de limitation arrêtent le traitement avant TMDB. Les tests locaux vérifient les refus par IP et budget partagé, le comportement en cas de panne de limitation et la transmission d’un `429`. Aucun appel externe ou test de charge.
-- Les seuils actuels sont de 120 requêtes/minute par IP et 600/minute pour l’ensemble des IP dans chaque point de présence. Les compteurs sont approximatifs et locaux. Plusieurs régions peuvent cumuler leurs pointes et atteindre l’ordre de grandeur indicatif de TMDB, autour de 40 requêtes/s. Ces compteurs ne garantissent ni un plafond mondial TMDB ni une enveloppe journalière pour la bêta. Une route accessible à des clients anonymes doit attendre une décision explicite sur ce risque et, si un plafond ferme est exigé, un compteur partagé par jeton avant TMDB.
-- Workers Free plafonne à 100 000 requêtes/jour par compte. Les requêtes reçues et refusées dans le Worker peuvent consommer ce quota. L’épuisement coupe la disponibilité sur le palier gratuit. Conserver le plan Free et contrôler les métriques agrégées du tableau de bord après activation éventuelle. La journalisation applicative reste désactivée. [Limites Workers](https://developers.cloudflare.com/workers/platform/limits/) · [Limitation par point de présence](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/) · [Limites TMDB](https://developer.themoviedb.org/docs/rate-limiting)
+```sh
+rtk env EXPO_PUBLIC_CATALOGUE_URL=https://api-cineligia.majoly.app bash build-android-arm.sh tv
+rtk env EXPO_PUBLIC_CATALOGUE_URL=https://api-cineligia.majoly.app bash build-android-arm.sh mobile
+```
 
 ## Drive réel
 
@@ -88,7 +99,7 @@ Si le runtime manque, installer la plateforme correspondante via Xcode avant de 
 
 ## Intervention du titulaire
 
-1. Envoyer le message TMDB et conserver leur réponse. Obtenir le jeton de lecture de Cineligia et confirmer le compte Workers Free si le projet est autorisé.
+1. Renseigner le jeton sans le partager. Après l’essai privé, valider séparément l’ouverture du domaine au regard des conditions TMDB.
 2. Rendre la Philips disponible, choisir le smartphone et autoriser le PC via ADB. Exécuter ou autoriser le parcours physique.
 3. Choisir le compte et l’archive Drive de test, puis donner le consentement Google.
 4. Mettre un Mac à disposition pour les builds et préciser les appareils Apple de test, le cas échéant.
