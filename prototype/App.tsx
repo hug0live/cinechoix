@@ -5,7 +5,7 @@ import {useEvent} from "expo";
 import {Image} from "expo-image";
 import {useVideoPlayer, VideoView, VideoPlayer} from "expo-video";
 import {YouTube, supportsYouTube} from "./YouTube";
-import {File, Paths} from "expo-file-system";
+import {Directory, File, Paths} from "expo-file-system";
 import {details, discoverRoute, driveDeviceCode, driveProbe, Film, image, mergeQueue, tmdb} from "./model";
 
 import {colors, copy, Copy, demoFilm, Language, requestError, trailerFor} from "./presentation";
@@ -492,12 +492,8 @@ export default function App(){
     try{
       const output=exportBackup(profile);
       if(Platform.OS==="android"){
-        const {startActivityAsync, ResultCode}=require("expo-intent-launcher") as typeof import("expo-intent-launcher");
-        const chosen=await startActivityAsync("android.intent.action.CREATE_DOCUMENT",{
-          type:"application/json",category:"android.intent.category.OPENABLE",extra:{"android.intent.extra.TITLE":filename},
-        });
-        if(chosen.resultCode!==ResultCode.Success || !chosen.data)return;
-        new File(chosen.data).write(output);
+        const directory=await Directory.pickDirectoryAsync();
+        directory.createFile(filename,"application/json").write(output);
         notify(()=>m.archiveSaved,"backup");
       }else if(!tv){
         const file=new File(Paths.cache,filename);
@@ -505,7 +501,9 @@ export default function App(){
         file.write(output);
         await Share.share({url:file.uri});
       }
-    }catch{notify(()=>m.exportError,"backup");}
+    }catch(error){
+      if(!String(error).toLowerCase().includes("cancel"))notify(()=>m.exportError,"backup");
+    }
   }
   function restoreConfirmed(){
     if(!backupPreview)return;
