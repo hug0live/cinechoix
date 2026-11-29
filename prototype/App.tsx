@@ -212,13 +212,13 @@ export default function App(){
       setClassification(null);setOffers(undefined);setCheckingOffer(false);
       setProfileName("");setExported("");setBackupPreview(undefined);
       clearPinForm();setPinBusy(false);setProfileReady(true);
-      closeSettings();
+      setPanel(undefined);
     },pinFailure);
   }
 
   function chooseProfile(target:Profile) {
     if (pinBusy) return;
-    if (profileReady && target.id===profile.id) {closeSettings();return;}
+    if (profileReady && target.id===profile.id) {setPanel(undefined);return;}
     if (target.pin) {clearPinForm();setPinField("current");setPinForm({kind:"unlock",target});}
     else changeProfile(current=>selectProfile(current,target.id));
   }

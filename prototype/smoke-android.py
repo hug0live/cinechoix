@@ -129,8 +129,9 @@ def run_pin():
         tap(find("Profils et critères"))
 
     def enter(code):
+        digits = {node.get("content-desc"): node for node in tree()}
         for digit in code:
-            tap(find(digit))
+            tap(digits[digit])
 
     profiles()
     tap(find("Nom du nouveau profil"))
@@ -138,6 +139,8 @@ def run_pin():
     if b"mInputShown=true" in run("shell", "dumpsys", "input_method"):
         key(4)
     tap(find("Créer le profil"))
+    find("Retour à la fiche")
+    key(4)
     find("Big Buck Bunny")
     profiles()
     tap(find("Gérer le PIN du profil"))
