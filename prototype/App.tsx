@@ -639,7 +639,7 @@ export default function App(){
         changeProfile(current=>createProfile(current,profileName));
       } catch {notify(()=>m.badProfileName,"pin");}
     }}/>
-    {feedback("pin")}
+    {!profileReady && feedback("pin")}
   </>;
   if(!profileReady) return <InsetsView style={styles.safe}>
     <ScrollView contentContainerStyle={styles.settingsContent} keyboardShouldPersistTaps="handled">
@@ -730,10 +730,11 @@ export default function App(){
           <Text accessibilityRole="header" style={styles.title}>{m.profiles}</Text>
           <Action label={t.backSettings} onPress={settingsBack} preferred={tv} primary/>
           {pinFields ?? <>
-          {profileChoices}
           <Action label={m.managePin} onPress={()=>{
             clearPinForm();setPinField(profile.pin?"current":"new");setPinForm({kind:"edit",target:profile});
           }}/>
+          {feedback("pin")}
+          {profileChoices}
           <View style={styles.section}>
             <Text accessibilityRole="header" style={styles.sectionTitle}>{m.criteria}</Text>
             <Text style={styles.meta}>{m.region}</Text>

@@ -115,8 +115,21 @@ def soak(seconds):
     screenshot("soak-fin")
 
 
+def scroll_to(label):
+    width, height = map(int, re.findall(r"(\d+)x(\d+)", run("shell", "wm", "size").decode())[-1])
+    for start,end in ((height*4//5,height//4),(height//4,height*4//5)):
+        for _ in range(8):
+            match = next((node for node in tree()
+                          if label in (node.get("text"), node.get("content-desc"))), None)
+            if match is not None:
+                return match
+            run("shell", "input", "swipe", str(width//2), str(start), str(width//2), str(end), "400")
+    raise AssertionError(label)
+
+
 def choose_family():
     tap(find("Famille"))
+
 
 def run_pin():
     name = f"Phase4-{int(time.time())}"
@@ -134,16 +147,16 @@ def run_pin():
             tap(digits[digit])
 
     profiles()
-    tap(find("Nom du nouveau profil"))
+    tap(scroll_to("Nom du nouveau profil"))
     run("shell", "input", "text", name)
     if b"mInputShown=true" in run("shell", "dumpsys", "input_method"):
         key(4)
-    tap(find("Créer le profil"))
+    tap(scroll_to("Créer le profil"))
     find("Retour à la fiche")
     key(4)
     find("Big Buck Bunny")
     profiles()
-    tap(find("Gérer le PIN du profil"))
+    tap(scroll_to("Gérer le PIN du profil"))
     enter("0123")
     find("Nouveau PIN à quatre chiffres  ••••")
     tap(find("Confirmer le nouveau PIN"))
@@ -153,7 +166,7 @@ def run_pin():
 
     run("shell", "am", "force-stop", package)
     run("shell", "am", "start", "-W", "-n", f"{package}/.MainActivity")
-    tap(find(name))
+    tap(scroll_to(name))
     enter("9999")
     tap(find("Valider"))
     find("PIN incorrect.")
@@ -163,7 +176,7 @@ def run_pin():
     find("Big Buck Bunny")
 
     profiles()
-    tap(find("Gérer le PIN du profil"))
+    tap(scroll_to("Gérer le PIN du profil"))
     enter("9999")
     tap(find("Supprimer le PIN"))
     find("PIN incorrect.")
@@ -174,7 +187,7 @@ def run_pin():
     enter("4321")
     tap(find("Valider"))
     find("Protection du profil mise à jour.")
-    tap(find("Gérer le PIN du profil"))
+    tap(scroll_to("Gérer le PIN du profil"))
     enter("4321")
     tap(find("Supprimer le PIN"))
     find("Protection du profil mise à jour.")
@@ -238,23 +251,12 @@ def run_mvp():
         if target == "tv":
             key(4)
 
-    def scroll_to(label):
-        width, height = map(int, re.findall(r"(\d+)x(\d+)", run("shell", "wm", "size").decode())[-1])
-        for start,end in ((height*4//5,height//4),(height//4,height*4//5)):
-            for _ in range(8):
-                match = next((node for node in tree()
-                              if label in (node.get("text"), node.get("content-desc"))), None)
-                if match is not None:
-                    return match
-                run("shell", "input", "swipe", str(width//2), str(start), str(width//2), str(end), "400")
-        raise AssertionError(label)
-
     scroll_to("5 fiche(s) d’avance")
     settings()
     tap(find("Profils et critères"))
     profile_name = "Phase3-" + str(int(time.time()))
     fill("Nom du nouveau profil", profile_name)
-    tap(find("Créer le profil"))
+    tap(scroll_to("Créer le profil"))
     tap(find("Ajouter aux favoris"))
     find("Retirer des favoris")
     print(f"{target} · profil et favori créés",flush=True)
@@ -321,6 +323,8 @@ def run_mvp():
     assert not any(node.get("text") == "Big Buck Bunny" for node in tree())
     print(f"{target} · profil, favoris, recherche, import confirmé et persistance vérifiés")
 
+card_find = find if target == "tv" else scroll_to
+
 if args.benchmark_cards:
     benchmark_cards()
     raise SystemExit(0)
@@ -335,7 +339,7 @@ if args.mvp:
 if args.pin:
     run_pin()
     raise SystemExit(0)
-find("5 fiche(s) d’avance")
+card_find("5 fiche(s) d’avance")
 if args.soak_seconds:
     soak(args.soak_seconds)
     raise SystemExit(0)
@@ -394,7 +398,7 @@ else:
 find("Interface language · English")
 key(4)
 find("Big Buck Bunny")
-find("5 movies ahead")
+card_find("5 movies ahead")
 find("OK  Watch" if target == "tv" else "Watch the Blender film")
 screenshot("fiche-en")
 if target == "tv":
@@ -408,11 +412,11 @@ if target == "tv":
     key(85)
     find("The City After Midnight")
     assert not any(node.get("content-desc") == "Back to film" for node in tree())
-find("5 movies ahead")
+card_find("5 movies ahead")
 run("shell", "am", "force-stop", package)
 run("shell", "am", "start", "-W", "-n", f"{package}/.MainActivity")
 tap(find("Family"))
-find("5 movies ahead")
+card_find("5 movies ahead")
 if target == "tv":
     key(19)
     find("Interface language · English")
@@ -424,5 +428,5 @@ else:
     tap(find("Français"))
 find("Langue de l’interface · Français")
 key(4)
-find("5 fiche(s) d’avance")
+card_find("5 fiche(s) d’avance")
 print(f"{target} · identité, crédits et changement FR/EN vérifiés")
