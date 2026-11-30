@@ -128,3 +128,19 @@ Conserver l’application Java tant que ces validations n’ont pas abouti.
 Les échecs observés font partie du résultat. Un binaire compilé ne valide
 pas la lecture, le focus ou le lancement du premier écran. Aucun APK ni
 fichier de configuration OAuth privé n’a été ajouté au dépôt.
+## Installer la bêta Android depuis un smartphone
+
+Dans GitHub, ouvrir **Actions → Cineligia Android mobile**, sélectionner une exécution réussie pour `rebrand/cineligia` ou pour le tag manuel `cineligia-mobile-…`, puis télécharger `cineligia-mobile-…` dans **Artifacts**. Le téléchargement nécessite un compte GitHub connecté et reste disponible sept jours. Dans l’application Fichiers, extraire le ZIP, ouvrir `cineligia-mobile-release-arm.apk` et autoriser l’installation depuis cette source si Android le demande. Le fichier `.sha256` contient la somme du fichier APK. En cas de refus de mise à jour, conserver l’installation existante et ses données.
+
+Les changements qui concernent la compilation déclenchent le workflow sur `rebrand/cineligia`. Si GitHub affiche **Run workflow**, choisir cette branche. Tant que le workflow est absent de la branche par défaut, on peut demander un nouveau build depuis le terminal Codex Cloud, sur un dépôt cloné dont `origin` contient la branche de développement.
+
+```sh
+git fetch origin refs/heads/rebrand/cineligia
+git push origin "FETCH_HEAD:refs/tags/cineligia-mobile-$(date -u +%Y%m%d-%H%M%S)"
+```
+
+### Configuration GitHub initiale
+
+Dans **Settings → Secrets and variables → Actions → Variables**, créer `CINELIGIA_CERT_SHA256` à partir de la ligne `Signer #1 certificate SHA-256 digest` de `apksigner verify --print-certs ancien-mobile.apk`. Si l’ancien APK utilise le certificat du modèle Expo, cette variable suffit pour la signature. Pour un autre certificat, ajouter l’alias `CINELIGIA_KEY_ALIAS` comme variable et renseigner les secrets `CINELIGIA_KEYSTORE_BASE64` (keystore d’origine encodé en Base64), `CINELIGIA_KEYSTORE_PASSWORD` et `CINELIGIA_KEY_PASSWORD`. La publication exige la concordance des certificats.
+
+Sur un dépôt public, un artefact Actions est accessible à tout compte GitHub connecté. Garder `CINELIGIA_ALLOW_PUBLIC_APK` vide pour une bêta privée. Renseigner `true` exclusivement si cette diffusion publique est souhaitée.

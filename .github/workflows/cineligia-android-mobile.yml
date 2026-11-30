@@ -1,0 +1,123 @@
+name: Cineligia Android mobile
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [rebrand/cineligia]
+    tags: ['cineligia-mobile-*']
+    paths:
+      - .github/workflows/cineligia-android-mobile.yml
+      - prototype/**
+      - '!prototype/**/*.md'
+      - '!prototype/apple-tests/**'
+      - '!prototype/captures/**'
+      - '!prototype/kotlin-baseline/**'
+      - '!prototype/relay/**'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cineligia-android-mobile
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    if: github.ref == 'refs/heads/rebrand/cineligia' || (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/cineligia-mobile-'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      EXPO_PUBLIC_CATALOGUE_URL: https://api-cineligia.majoly.app
+      CINELIGIA_CERT_SHA256: ${{ vars.CINELIGIA_CERT_SHA256 }}
+    steps:
+      - name: Vérifier la configuration de la bêta
+        env:
+          PRIVATE_REPO: ${{ github.event.repository.private }}
+          ALLOW_PUBLIC_APK: ${{ vars.CINELIGIA_ALLOW_PUBLIC_APK }}
+        run: |
+          if [[ "$PRIVATE_REPO" != true && "$ALLOW_PUBLIC_APK" != true ]]; then
+            echo '::error::La publication de l’APK sur un dépôt public requiert CINELIGIA_ALLOW_PUBLIC_APK=true.'
+            exit 1
+          fi
+          if [[ ! "${CINELIGIA_CERT_SHA256//:/}" =~ ^[[:xdigit:]]{64}$ ]]; then
+            echo '::error::Renseigner CINELIGIA_CERT_SHA256 avec le SHA-256 du certificat de l’ancien APK mobile.'
+            exit 1
+          fi
+      - uses: actions/checkout@v5
+        with:
+          # Les tags manuels doivent pointer vers un commit de la branche de développement.
+          fetch-depth: ${{ github.ref_type == 'tag' && '0' || '1' }}
+          persist-credentials: false
+      - name: Vérifier la provenance du tag manuel
+        if: github.ref_type == 'tag'
+        run: git merge-base --is-ancestor HEAD refs/remotes/origin/rebrand/cineligia
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Préparer le SDK Android
+        run: |
+          if [[ ! -x "$ANDROID_HOME/build-tools/36.0.0/apksigner" || ! -f "$ANDROID_HOME/platforms/android-36/android.jar" ]]; then
+            sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
+          fi
+      - name: Compiler l’APK Release mobile
+        run: bash prototype/build-android-arm.sh mobile
+      - name: Signer et vérifier l’APK
+        env:
+          CINELIGIA_KEYSTORE_BASE64: ${{ secrets.CINELIGIA_KEYSTORE_BASE64 }}
+          CINELIGIA_KEYSTORE_PASSWORD: ${{ secrets.CINELIGIA_KEYSTORE_PASSWORD }}
+          CINELIGIA_KEY_PASSWORD: ${{ secrets.CINELIGIA_KEY_PASSWORD }}
+          CINELIGIA_KEY_ALIAS: ${{ vars.CINELIGIA_KEY_ALIAS }}
+        run: |
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          source_apk=prototype/artifacts/cinechoix-prototype-mobile-arm.apk
+          cd "$RUNNER_TEMP"
+          apk=cineligia-mobile-release-arm.apk
+
+          if [[ -n "$CINELIGIA_KEYSTORE_BASE64" ]]; then
+            : "${CINELIGIA_KEYSTORE_PASSWORD:?}" "${CINELIGIA_KEY_PASSWORD:?}" "${CINELIGIA_KEY_ALIAS:?}"
+            umask 077
+            keystore=$(mktemp)
+            trap 'rm -f -- "$keystore"' EXIT
+            printf '%s' "$CINELIGIA_KEYSTORE_BASE64" | base64 --decode > "$keystore"
+            "$tools/apksigner" sign --ks "$keystore" --ks-key-alias "$CINELIGIA_KEY_ALIAS" \
+              --ks-pass env:CINELIGIA_KEYSTORE_PASSWORD --key-pass env:CINELIGIA_KEY_PASSWORD \
+              --v4-signing-enabled false --out "$apk" "$GITHUB_WORKSPACE/$source_apk"
+          else
+            cp "$GITHUB_WORKSPACE/$source_apk" "$apk"
+          fi
+
+          certs=$("$tools/apksigner" verify --print-certs "$apk")
+          actual=$(sed -nE 's/^Signer #[0-9]+ certificate SHA-256 digest: ([[:xdigit:]]{64})$/\1/p' <<< "$certs")
+          expected=${CINELIGIA_CERT_SHA256//:/}
+          if [[ "${actual,,}" != "${expected,,}" ]]; then
+            echo '::error::Le certificat de signature de l’APK ne correspond pas à celui de l’ancienne bêta mobile.'
+            exit 1
+          fi
+
+          badging=$("$tools/aapt" dump badging "$apk")
+          grep -q "^package: name='fr\.cinechoix\.prototype' " <<< "$badging"
+          if grep -q '^application-debuggable' <<< "$badging"; then
+            echo '::error::L’APK est débogable.'
+            exit 1
+          fi
+          abis=$(sed -n "s/^native-code: //p" <<< "$badging" | tr -d "'" | xargs -n1 | LC_ALL=C sort)
+          test "$abis" = $'arm64-v8a\narmeabi-v7a'
+          unzip -p "$apk" assets/index.android.bundle > cineligia-index.android.bundle
+          grep -aFq "$EXPO_PUBLIC_CATALOGUE_URL" cineligia-index.android.bundle
+
+          sha256sum "$apk" > "$apk.sha256"
+          sha256sum --check "$apk.sha256"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cineligia-mobile-${{ github.run_number }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/cineligia-mobile-release-arm.apk
+            ${{ runner.temp }}/cineligia-mobile-release-arm.apk.sha256
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
