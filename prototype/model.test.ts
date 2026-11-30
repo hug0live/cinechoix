@@ -34,18 +34,25 @@ test("récupère la fiche TMDB et conserve uniquement la référence YouTube", a
   const fetchMock = mock.method(globalThis,"fetch", async (url: string, init: RequestInit) => {
     assert.match(url,/^https:\/\/catalogue\.example\/movie\/42\?/);
     assert.equal(init.headers,undefined);
-    return Response.json({runtime:99,videos:{results:[{site:"YouTube",type:"Trailer",key:"unofficial1",official:false},
+    return Response.json({runtime:99,genres:[{id:12}],credits:{cast:[
+      {id:7,name:"Exemple Acteur",profile_path:"/portrait.jpg"},
+      {id:8,name:null},{id:9,name:"Sans photo",profile_path:"https://invalid.example/a.jpg"},
+    ]},videos:{results:[{site:"YouTube",type:"Trailer",key:"unofficial1",official:false},
       {site:"YouTube",type:"Trailer",key:"abcdefghijk",official:true,iso_639_1:"fr"}]}});
   });
   const card = await details("https://catalogue.example",
     {id:42,title:"Exemple",overview:"",release_date:"",vote_average:0},new AbortController().signal);
   assert.equal(card.runtime,99);
   assert.equal(card.trailer,"abcdefghijk");
+  assert.deepEqual(card.genre_ids,[12]);
+  assert.deepEqual(card.cast,[
+    {id:7,name:"Exemple Acteur",profile_path:"/portrait.jpg"},{id:9,name:"Sans photo",profile_path:undefined},
+  ]);
   assert.equal(fetchMock.mock.callCount(),1);
 });
 
 test("Drive réutilise le marqueur des sauvegardes historiques", async ({mock}) => {
-  const {driveProbe} = await import("./model.ts");
+  const {driveProbe} = await import("./legacy-drive.ts");
   mock.method(globalThis,"fetch", async (url: string, init: RequestInit) => {
     const request = new URL(url);
     assert.equal(request.origin,"https://www.googleapis.com");
@@ -54,6 +61,16 @@ test("Drive réutilise le marqueur des sauvegardes historiques", async ({mock}) 
     return Response.json({files:[{id:"demonstration"}]});
   });
   assert.equal(await driveProbe("jeton-fictif"),1);
+});
+
+test("renommer son profil conserve le profil et ses données", async () => {
+  const {renameProfile} = await import("./profiles.ts");
+  const store=createProfile(initialProfiles(),"Alex");
+  const previous=activeProfile(store);
+  assert.throws(()=>renameProfile(store,previous.id,"Famille"));
+  assert.throws(()=>renameProfile(store,"default","Autre"));
+  const updated=renameProfile(store,previous.id,"  Camille ");
+  assert.deepEqual(activeProfile(updated),{...previous,name:"Camille"});
 });
 
 test("restaure les critères et écarte les films classés du catalogue", async () => {
@@ -91,10 +108,12 @@ test("localise les fiches de démonstration et les erreurs sans modifier la rég
 test("garde la commande de lecture inerte quand une bande-annonce est indisponible", () => {
   const film={id:1,title:"",overview:"",release_date:"",vote_average:0};
   assert.deepEqual(trailerFor(film,false),{type:"local"});
+  assert.equal(trailerFor(film,false,false),null);
   assert.equal(trailerFor({...film,id:2},false),null);
   assert.equal(trailerFor(film,true),null);
   const youtube={...film,trailer:"0123456789A"};
   assert.deepEqual(trailerFor(youtube,true),{type:"youtube",url:"https://www.youtube.com/watch?v=0123456789A"});
+  assert.deepEqual(trailerFor(youtube,true,false),trailerFor(youtube,true));
 });
 test("restaure la langue choisie et utilise le français en première installation", () => {
   assert.equal(storedLanguage("en"),"en");

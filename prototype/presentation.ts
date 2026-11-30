@@ -64,8 +64,8 @@ export function requestError(error:unknown,t:Copy) {
   return t.failed;
 }
 
-export function trailerFor(film:Film, live:boolean) {
-  if(!live && film.id===1)return {type:"local"} as const;
+export function trailerFor(film:Film, live:boolean, allowDemo=true) {
+  if(allowDemo && !live && film.id===1)return {type:"local"} as const;
   if(live && film.trailer && /^[A-Za-z0-9_-]{11}$/.test(film.trailer))
     return {type:"youtube",url:`https://www.youtube.com/watch?v=${film.trailer}`} as const;
   return null;

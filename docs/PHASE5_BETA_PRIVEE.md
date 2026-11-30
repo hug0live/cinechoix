@@ -26,6 +26,32 @@ rtk adb -s SERIAL_PHONE install -r artifacts/beta-privee-tmdb/cineligia-beta-mob
 
 Ouvrir Cineligia depuis le lanceur. `install -r` conserve les données du prototype si la signature correspond. En cas de signature différente ou de version incompatible, arrêter l’installation et préserver les données du prototype. Utiliser son export v1, si accessible, avant toute décision de remplacement. Un appareil `offline`, `unauthorized` ou absent d’ADB reste en attente.
 
+### Candidat parité Android TV
+
+Le nouvel APK TV est `prototype/artifacts/beta-privee-tv-parite/cineligia-beta-tv-parite.apk`. Vérifier le `SHA256SUMS` dans ce dossier et utiliser la même procédure ADB. Le certificat reste celui du candidat précédent. Le bouton Bande-annonce s’atteint à droite de Regarder au D-pad. Depuis Bande-annonce, Droite ouvre Pas intéressé et Gauche revient à Regarder lorsqu’il est disponible. Lecture/Pause ouvre toujours la bande-annonce depuis la fiche.
+
+Sur émulateur Android TV 1920 × 1080, la fiche du *Retour du roi* a été comparée à la [capture Java du même film](captures/fiche-android-tv.webp). Le lecteur YouTube intégré a signalé le démarrage effectif et Retour a rendu la même fiche avec le focus sur Bande-annonce. Les raccourcis Gauche et Lecture/Pause et dix changements de fiche sans redémarrage ont aussi été vérifiés. La comparaison matérielle et la fluidité sur la Philips restent à valider.
+
+### Candidat finition Android TV
+
+Installer `prototype/artifacts/beta-privee-tv-finition/cineligia-beta-tv-finition.apk` après vérification du `SHA256SUMS` de ce dossier. Cet APK TV a le même identifiant et la même signature. Les captures avant/après du sélecteur, de la fiche, du lecteur et des plateformes se trouvent dans `captures/` à côté de l’APK. Elles ont été prises sur le même émulateur Android TV en 1920 × 1080, avec *Le Retour du roi* pour la fiche et la vidéo.
+
+Le choix des plateformes se trouve dans **Réglages → Plateformes** et s’enregistre pour le profil actif. Sur l’émulateur, Disney+ a été choisi et enregistré au D-pad. Après relance de Cineligia, le choix était conservé et seul le badge Disney+ figurait sur la fiche du *Retour du roi*. La séance a été vérifiée en lecture réelle, avec pause au D-pad, reprise à la touche Lecture/Pause et retour au focus de la fiche. Les essais sur la Philips restent le critère de validation de la phase.
+
+### Candidat salon Android TV
+
+Installer `prototype/artifacts/beta-privee-tv-salon/cineligia-beta-tv-salon.apk` après vérification du `SHA256SUMS` du dossier. L’identifiant TV et le certificat de la bêta sont conservés.
+
+Dans **Réglages**, Haut et Bas parcourent les rubriques. Droite entre dans la colonne de contenu et Gauche revient à la rubrique active. **Actions du film**, sous les rubriques, donne accès à la recherche, aux favoris, à l’annulation du dernier classement et à la lecture du synopsis. La touche Menu ouvre aussi ces actions depuis la fiche. Dans le lecteur de synopsis, Haut et Bas défilent. Une nouvelle fiche repart du début.
+
+Les captures locales proviennent de l’émulateur Android TV. Les six rubriques, l’aller-retour entre les colonnes, la sélection d’une plateforme et l’accès aux actions ont été vérifiés au D-pad. Le défilement du synopsis de *Matrix* a été testé à 1280 × 720 pour provoquer un débordement, puis l’émulateur a été rétabli en 1080p. La recherche du *Retour du roi*, sa bande-annonce intégrée et le retour à la fiche ont aussi été vérifiés. La phase reste ouverte jusqu’aux essais sur la Philips.
+
+### Candidat commandes de bande-annonce Android TV
+
+Le fichier `prototype/artifacts/beta-privee-tv-commandes/cineligia-beta-tv-commandes.apk` contient `armeabi-v7a` et `arm64-v8a`. L’identifiant TV et le certificat du candidat précédent sont conservés. Vérifier le `SHA256SUMS` du même dossier avant installation. La capture locale `commandes-cineligia.png` montre la barre pendant la bande-annonce du *Retour du roi*.
+
+Sur l’émulateur Android TV API 36 en 1920 × 1080, la compilation x86_64 a servi à vérifier les touches Lecture, Pause et Lecture/Pause, la pause au D-pad et le retour du focus de YouTube vers la barre avec Bas. Depuis la barre, Regarder ouvre les offres, Réglages ouvre les rubriques et les deux actions de classement ouvrent leur confirmation. Fermer ces écrans ou choisir Retour dans la barre rend la même fiche avec le focus sur Bande-annonce. En découverte, Indécis ferme le lecteur et passe au film suivant. L’essai sur la Philips reste à faire.
+
 ## Validation physique · 10 à 15 minutes par appareil
 
 - [ ] Relever modèle, Android/API, ABI, build et réseau. Après un lancement à froid, vérifier le nom, les icônes, le sélecteur et le délai jusqu’à la première fiche utilisable.

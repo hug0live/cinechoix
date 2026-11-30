@@ -2,7 +2,8 @@ import {importBackup, type Criteria} from "./profiles.ts";
 
 export type Film = {id: number; title: string; overview: string; release_date: string; vote_average: number;
   poster_path?: string; backdrop_path?: string; runtime?: number; director?: string; trailer?: string;
-  genre_ids?: number[]; original_language?: string};
+  genre_ids?: number[]; original_language?: string; vote_count?: number;
+  cast?: {id:number; name:string; profile_path?:string}[]};
 export function restoreBackup(input: string) {
   const {criteria, history} = importBackup(input);
   const excluded = new Set(history.entries.filter(entry => entry.liked || entry.status !== "").map(entry => entry.id));
@@ -56,7 +57,15 @@ export async function details(endpoint: string, film: Film, signal: AbortSignal,
     video?.site === "YouTube" && video.type === "Trailer" && video.official === true &&
     typeof video.key === "string" && /^[\w-]{11}$/.test(video.key));
   const trailer = languages.map(code=>videos.find((video: {iso_639_1?:unknown})=>video.iso_639_1===code)).find(Boolean) ?? videos[0];
-  return {...film, ...result, director: result.credits?.crew?.find((person: {job: string}) => person.job === "Director")?.name,
+  const cast: Film["cast"] = (Array.isArray(result.credits?.cast) ? result.credits.cast : [])
+    .filter((person: {id?:unknown;name?:unknown}) => Number.isSafeInteger(person?.id) && typeof person.name === "string" && person.name.trim())
+    .slice(0,4).map((person: {id:number;name:string;profile_path?:unknown}) => ({
+      id:person.id,name:person.name,
+      profile_path:typeof person.profile_path === "string" && image(person.profile_path) ? person.profile_path : undefined,
+    }));
+  const genres = Array.isArray(result.genres)
+    ? result.genres.map((genre: {id?:unknown}) => genre?.id).filter(Number.isSafeInteger) : film.genre_ids;
+  return {...film, ...result, cast, genre_ids:genres, director: result.credits?.crew?.find((person: {job: string}) => person.job === "Director")?.name,
     trailer: trailer?.key};
 }
 
@@ -64,30 +73,4 @@ export function mergeQueue(active: Film[], incoming: Film[]) {
   const films = new Map(active.map(film => [film.id, film]));
   incoming.forEach(film => { if (!films.has(film.id)) films.set(film.id, film); });
   return [...films.values()];
-}
-
-export async function driveProbe(token: string) {
-  const url = new URL("https://www.googleapis.com/drive/v3/files");
-  url.searchParams.set("q", `trashed=false and appProperties has { key='cinechoixBackup' and value='1' }`);
-  url.searchParams.set("fields", "files(id),nextPageToken");
-  const response = await fetch(url.toString(), {headers: {Authorization: `Bearer ${token}`}});
-  if (!response.ok) throw new Error(`Drive · HTTP ${response.status}`);
-  const result = await response.json();
-  return result.files?.length ?? 0;
-}
-
-export async function driveDeviceCode(clientId: string) {
-  if (!/^[0-9]+-[\w-]+\.apps\.googleusercontent\.com$/.test(clientId)) throw new Error("ID client OAuth Google attendu");
-  const response = await fetch("https://oauth2.googleapis.com/device/code", {
-    method:"POST", headers:{"Content-Type":"application/x-www-form-urlencoded"},
-    signal:AbortSignal.timeout(15000), redirect:"error",
-    body:new URLSearchParams({client_id:clientId,scope:"https://www.googleapis.com/auth/drive.file"}).toString()
-  });
-  if (!response.ok) throw new Error(`Google OAuth · HTTP ${response.status}`);
-  const result = await response.json();
-  const url = new URL(String(result.verification_url));
-  if (url.protocol!=="https:" || !["google.com","www.google.com","accounts.google.com"].includes(url.hostname))
-    throw new Error("Adresse Google inattendue");
-  return {url:url.toString(),userCode:String(result.user_code),deviceCode:String(result.device_code),
-    interval:Number(result.interval)||5,expiresIn:Number(result.expires_in)};
 }

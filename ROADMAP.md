@@ -13,16 +13,22 @@ Les phases ci-dessous décrivent la réorientation produit. Les anciennes phases
 ## Plan de phase 3
 
 1. Stabiliser la base Expo TV/mobile après intégration de la direction retenue. Préparer des fixtures de référence Java et un catalogue de test autorisé. Rejouer le focus, les raccourcis et la lecture officielle avant de porter de nouveaux parcours.
-2. Porter la persistance locale des profils, des préférences et de l’historique, puis l’import/export v1. Tester redémarrage, séparation des profils, restauration annulée ou invalide et conservation du jeton local. Drive reste facultatif et demande une restauration réelle séparée.
+2. Enregistrer automatiquement les profils, favoris, critères et historiques en local, sans compte. Conserver l’import/export manuel sécurisé au format v1. Tester le redémarrage, la séparation des profils, la confirmation du profil cible et l’intégrité des données après une restauration annulée ou invalide.
 3. Porter le parcours « découvrir puis choisir ». Conserver une seule fiche à l’écran, la file de cinq propositions, le passage au film suivant, la mise en liste et la consultation d’une offre. Comparer classement et raccourcis au Java. Stabiliser le lecteur officiel, ses états de refus et l’ouverture fiable des plateformes.
 4. Décider sur preuves de l’accès au catalogue sans jeton à copier, des droits fournisseurs et du traitement du cas des annonces intégrées. Qualifier lecteur iPhone/iPad, mémoire WebView sur TV abordables, liaisons de fournisseurs et FR/EN. Les replays et catalogues de séries restent dans des lots distincts.
 5. Figer un candidat gratuit à tester par cible. Appliquer les seuils de validation et distinguer les preuves sur appareils des essais en émulation. Apple TV suit sa qualification vidéo indépendante. [Stratégie et mesure](PRODUCT_STRATEGY.md) · [Périmètre MVP](FEATURES_FREE.md) · [Contrôles de sortie](RELEASE_CHECKLIST.md)
 
 | Lot | Démonstration attendue |
 |---|---|
-| Persistance et migration | Importer une archive v1 de référence, redémarrer et retrouver critères, favoris et exclusions dans le même profil. Une annulation ou un fichier invalide laisse les données intactes. Exporter à nouveau sans jetons et vérifier séparation des profils. Garder la reconnexion Drive facultative et éprouver le vrai compte séparément. |
+| Persistance et migration | Importer une archive Java v1 de référence, redémarrer et retrouver critères, favoris et exclusions dans le même profil. Une annulation ou un fichier invalide laisse les données intactes. Vérifier l’export sans secrets. Pour une archive historique hébergée sur Drive, récupérer le fichier via Drive ou Cinéchoix Java, puis l’importer manuellement. Le lancement exclut la connexion Google et l’intégration Drive. |
 | Fiche et actions | Classer, retrouver un favori, rechercher un titre et modifier les filtres sur TV et au toucher. Vérifier la reprise du focus, dix passages consécutifs puis une session de 50 films sans redémarrage, avec rechargement de la file. |
 | Catalogue et lecture | Consigner attribution des images, droits des offres, mode d’accès sans secret embarqué et réponses lorsque l’offre ou la vidéo manque. Tester lecteur officiel, erreurs, consentement et sortie vers le fournisseur, ainsi que le circuit indépendant tvOS. |
 | Qualification | Rejouer les scénarios FR/EN, grand texte, TalkBack/VoiceOver, tablette et appareils de salon. Publier les résultats du protocole pour démarrage, mémoire et transition, par appareil et build. Préparer un candidat gratuit réversible après levée des blocages qui le concernent. |
 
 Chaque modification future doit préciser la fonctionnalité préservée ou mise en attente, expliquer le motif et lier le test ou l’accord concerné. Les révisions de dépendances restent couplées aux quatre compilations.
+
+À terme, étudier la lecture native des bandes-annonces MP4 ou HLS dont les ayants droit autorisent la diffusion dans Cineligia. Reporter la qualification vidéo de tvOS à ce chantier.
+
+## Sauvegarde automatique dans Cineligia Plus
+
+Une éventuelle offre [Cineligia Plus](FEATURES_PREMIUM_ROADMAP.md) pourrait ajouter un compte Cineligia, la sauvegarde cloud et la restauration automatiques, ainsi que la synchronisation multiplateforme des profils, favoris, critères et historiques. Cette piste reste documentaire. Le stockage automatique local et les fichiers manuels restent dans le périmètre [gratuit](FEATURES_FREE.md).

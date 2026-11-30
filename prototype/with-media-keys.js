@@ -19,6 +19,19 @@ module.exports = config => {
     return super.dispatchKeyEvent(event)
   }
 
+  override fun onDialogKeyUp(keyCode: Int, event: android.view.KeyEvent): Boolean {
+    // React Native TV already forwards the combined key but has no events for these two keys.
+    val command = when (keyCode) {
+      android.view.KeyEvent.KEYCODE_MEDIA_PLAY -> "play"
+      android.view.KeyEvent.KEYCODE_MEDIA_PAUSE -> "pause"
+      else -> return super.onDialogKeyUp(keyCode, event)
+    }
+    (application as com.facebook.react.ReactApplication).reactHost?.currentReactContext
+      ?.getJSModule(com.facebook.react.modules.core.DeviceEventManagerModule.RCTDeviceEventEmitter::class.java)
+      ?.emit("cinechoixMediaKey", command)
+    return true
+  }
+
 ${marker}`);
     return config;
   });

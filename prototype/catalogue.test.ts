@@ -1,6 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {movieOffer, rankMovies, searchLocal, searchMovies} from "./catalogue.ts";
+import {providerIds} from "./libraryCopy.ts";
 
 test("la recherche locale neutralise les accents et ignore une requête vide", () => {
   const films = [{id: 1, title:"Un été à vélo", overview:"", release_date:"2024", vote_average:7}];
@@ -23,14 +24,31 @@ test("la recherche utilise TMDB avec paramètres encodés et ignore les résulta
 
 test("les offres conservent uniquement le lien TMDB du film et du pays demandé", async (context) => {
   const response = {results:{
-    FR:{link:"https://www.themoviedb.org/movie/42/watch?locale=FR", flatrate:[{provider_name:"Example"}],rent:[{provider_name:"Location"}],ads:[{provider_name:"Publicité"}]},
+    FR:{link:"https://www.themoviedb.org/movie/42/watch?locale=FR", flatrate:[{provider_id:8,provider_name:"Example",logo_path:"/logo.png"}],
+      free:[{provider_id:8,provider_name:"Example",logo_path:"/logo.png"},{provider_id:119,provider_name:"Autre"}],
+      rent:[{provider_name:"Location"}],ads:[{provider_name:"Publicité"}]},
     US:{link:"https://example.org/movie/42/watch", flatrate:[{provider_name:"Example"}]},
   }};
   context.mock.method(globalThis,"fetch",async () => Response.json(response));
   const signal = new AbortController().signal;
-  assert.deepEqual((await movieOffer("https://catalogue.example",42,"FR",signal))?.providers,["Example"]);
+  assert.deepEqual((await movieOffer("https://catalogue.example",42,"FR",signal))?.providers,["Example","Autre"]);
+  assert.deepEqual((await movieOffer("https://catalogue.example",42,"FR",signal,[8]))?.logos,
+    [{name:"Netflix",url:"https://image.tmdb.org/t/p/w92/logo.png"}]);
+  assert.equal(await movieOffer("https://catalogue.example",42,"FR",signal,[350]),undefined);
   assert.equal(await movieOffer("https://catalogue.example",42,"US",signal),undefined);
   assert.equal(await movieOffer("https://catalogue.example",420,"FR",signal),undefined);
+});
+
+test("les offres TV regroupent les variantes et les anciens choix de plateforme", async ({mock}) => {
+  assert.deepEqual(providerIds([2100,119,337]),[119,9,2100,337]);
+  mock.method(globalThis,"fetch",async()=>Response.json({results:{FR:{link:"https://www.themoviedb.org/movie/42/watch",
+    flatrate:[{provider_id:2100,provider_name:"Prime Video with Ads",logo_path:"/ads.jpg"},
+      {provider_id:119,provider_name:"Prime Video",logo_path:"/prime.jpg"},
+      {provider_id:337,provider_name:"Disney+"}],
+  }}}));
+  const signal=new AbortController().signal;
+  const offer=await movieOffer("https://catalogue.example",42,"FR",signal,[2100]);
+  assert.deepEqual(offer?.logos,[{name:"Prime Video",url:"https://image.tmdb.org/t/p/w92/prime.jpg"}]);
 });
 
 test("classe les bonnes notes en tenant compte du nombre de votes et des goûts", () => {

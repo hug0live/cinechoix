@@ -1,6 +1,7 @@
 import {readFile} from "node:fs/promises";
 import {setTimeout as delay} from "node:timers/promises";
-import {catalogueEndpoint, details, discoverRoute, driveDeviceCode, type Film, readBackup, restoreBackup, tmdb} from "./model.ts";
+import {catalogueEndpoint, details, discoverRoute, type Film, readBackup, restoreBackup, tmdb} from "./model.ts";
+import {driveDeviceCode} from "./legacy-drive.ts";
 import {backupLimit} from "./profiles.ts";
 
 const [kind, path, backupPath]=process.argv.slice(2);

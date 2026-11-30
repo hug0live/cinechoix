@@ -1,6 +1,6 @@
-import {useEffect, useRef, useState} from "react";
+import {useContext, useEffect, useRef, useState} from "react";
 import * as ReactNative from "react-native";
-import {BackHandler, DeviceEventEmitter, FlatList, Image as LocalImage, Linking, Modal, Platform, Pressable, SafeAreaView, ScrollView, Share, StatusBar, Text, TextInput, useWindowDimensions, View} from "react-native";
+import {BackHandler, DeviceEventEmitter, FlatList, Image as LocalImage, Linking, Modal, Platform, Pressable, SafeAreaView, ScrollView, Share, StatusBar, StyleSheet, Text, TextInput, useWindowDimensions, View} from "react-native";
 import {useEvent} from "expo";
 import {getRandomBytesAsync} from "expo-crypto";
 import {Image} from "expo-image";
@@ -11,16 +11,25 @@ import {catalogueEndpoint, details, discoverRoute, Film, image, mergeQueue, tmdb
 import {colors, copy, Copy, demoFilm, Language, requestError, trailerFor} from "./presentation";
 import {styles} from "./styles";
 import {readLanguage, saveLanguage} from "./languagePreference";
-import {libraryCopy, categories, services} from "./libraryCopy";
+import {libraryCopy, categories, providerIds, services} from "./libraryCopy";
 import {movieOffer, movieResults, rankMovies, searchLocal, searchMovies} from "./catalogue";
 import {
   activeProfile, backupLimit, classifyFilm, createProfile, criteriaFrom, excludedFilms, exportBackup, importBackup, initialProfiles,
-  IncorrectPin, selectProfile, setFavorite, setProfilePin, undoClassification, updateProfile, updateProfileHistory, type Criteria, type History, type Profile, type ProfileStore,
+  IncorrectPin, renameProfile, selectProfile, setFavorite, setProfilePin, undoClassification, updateProfile, updateProfileHistory, type Criteria, type History, type Profile, type ProfileStore,
 } from "./profiles";
 import {loadProfiles, saveProfiles} from "./profileStorage";
 import {createPin, validPin} from "./profilePin";
+import {TvFilm, TvSynopsis, tvColors} from "./TvFilm";
+import {TvProfiles} from "./TvProfiles";
+import {platformLogos, TvSettingAppearance, TvSettingOption, TvSettings, tvSettingsStyles} from "./TvSettings";
+import {YouTube} from "./YouTube";
 
 const tv = Platform.isTV;
+const androidTV = tv && Platform.OS==="android";
+const tvRelease = androidTV && !__DEV__;
+type Offer = NonNullable<Awaited<ReturnType<typeof movieOffer>>>;
+type FilmControl = "watch"|"trailer"|"next";
+type TvSection = "platforms"|"criteria"|"profiles"|"language"|"backup"|"about";
 const endpoint = catalogueEndpoint(process.env.EXPO_PUBLIC_CATALOGUE_URL);
 const {useTVEventHandler}=ReactNative as typeof ReactNative & {
   useTVEventHandler: (handler: (event: {eventType:string;eventKeyAction?:number})=>void)=>void;
@@ -41,10 +50,85 @@ function localFilm(film: Film, t: Copy) {
   return {...demoFilm({...film,id:film.id-demoOffset},t),id:film.id};
 }
 
-function Signature(){
-  return <View style={styles.signature}>
-    <LocalImage source={mark} fadeDuration={0} style={styles.mark} tintColor={tv?colors.ice:colors.slate} accessible={false} />
-    <Text style={styles.brand}>Cineligia</Text>
+function prefetchArtwork(film:Film) {
+  const poster=image(film.poster_path,"w500");
+  const backdrop=image(film.backdrop_path,androidTV?"w1280":"w780");
+  for(const url of new Set([backdrop || poster,androidTV ? poster : undefined]))
+    if(url)void Image.prefetch(url,"memory").catch(()=>false);
+}
+
+function Signature({compact=false}: {compact?:boolean}){
+  return <View style={[styles.signature,compact && filmBar.signature]}>
+    <LocalImage source={mark} fadeDuration={0} style={[styles.mark,compact && filmBar.mark]} tintColor={tv?colors.ice:colors.slate} accessible={false} />
+    <Text style={[styles.brand,compact && filmBar.brand]} numberOfLines={1}>Cineligia</Text>
+  </View>;
+}
+
+function FilmCommand({label, accessibilityLabel=label, arrow, press, focusedByDefault=false, primary, disabled, onFocus, compact, onLongPress}: {
+  label:string;accessibilityLabel?:string;arrow?:string;press:()=>void;focusedByDefault?:boolean;
+  primary?:boolean;disabled?:boolean;onFocus?:()=>void;compact?:boolean;onLongPress?:()=>void;
+}) {
+  const [focused,setFocused]=useState(false);
+  const button=useRef<View>(null);
+  useEffect(()=>{
+    if(!focusedByDefault || disabled)return;
+    const frame=requestAnimationFrame(()=>button.current?.requestTVFocus());
+    return ()=>cancelAnimationFrame(frame);
+  },[focusedByDefault,disabled]);
+  return <Pressable ref={button} accessibilityRole="button" accessibilityLabel={accessibilityLabel} accessibilityState={{disabled}}
+    disabled={disabled} focusable={!disabled} hasTVPreferredFocus={focusedByDefault && !disabled}
+    onFocus={()=>{setFocused(true);onFocus?.();}} onBlur={()=>setFocused(false)} onPress={press} onLongPress={onLongPress}
+    style={[filmBar.command,compact && filmBar.compact,primary && !disabled && filmBar.primary,focused && filmBar.focus]}>
+    <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.72}
+      style={[filmBar.label,primary && !disabled && filmBar.primaryLabel,disabled && filmBar.disabled]}>
+      {arrow && <Text style={filmBar.key}>{arrow}  </Text>}{label}
+    </Text>
+  </Pressable>;
+}
+
+const filmBar=StyleSheet.create({
+  bar:{flexDirection:"row",alignItems:"center",gap:6,padding:5,backgroundColor:tvColors.surface,
+    borderColor:"#4A5D77",borderWidth:1,borderRadius:15,minHeight:44},
+  playback:{borderWidth:0,borderRadius:0,paddingVertical:3,paddingHorizontal:22,minHeight:40},
+  signature:{gap:5,marginRight:6},
+  mark:{width:24,height:24},
+  brand:{fontSize:17,letterSpacing:0},
+  command:{flex:1.15,borderRadius:10,borderWidth:2,borderColor:"transparent",height:34,justifyContent:"center",paddingHorizontal:7},
+  compact:{flex:0,minWidth:100},
+  label:{fontSize:15,color:tvColors.ink,fontWeight:"600",textAlign:"center"},
+  primary:{backgroundColor:tvColors.accent},
+  primaryLabel:{color:"#101725"},
+  focus:{borderColor:tvColors.ink},
+  disabled:{color:"#9BAAC0",textDecorationLine:"line-through"},
+  shortcut:{flex:1,paddingHorizontal:3,color:"#CED7E2",fontWeight:"500"},
+  key:{color:tvColors.accent},
+  divider:{height:22,width:1,backgroundColor:"#4A5D77"},
+});
+
+const tvSetup=StyleSheet.create({
+  welcome:{flexGrow:1,justifyContent:"center",alignItems:"center",paddingHorizontal:48,paddingVertical:28,gap:26},
+  form:{width:"100%",maxWidth:480,alignSelf:"center",gap:12},
+  filmMenu:{flex:1,width:"100%",maxWidth:670,alignSelf:"center",padding:36,gap:12},
+  emptyFilm:{flex:1,alignItems:"center",justifyContent:"center",gap:16},
+});
+
+function TvPlaybackBar({lang,playing,toggle,close,actions=[],watch}: {
+  lang:Language;playing:boolean;toggle?:()=>void;close:()=>void;
+  actions?:readonly {arrow:string;label:string;press:()=>void}[];
+  watch?:{press:()=>void;disabled:boolean};
+}) {
+  return <View style={[filmBar.bar,filmBar.playback]}>
+    <Signature compact/>
+    <View style={filmBar.divider} accessible={false}/>
+    {actions.map(({arrow,label,press})=><FilmCommand key={arrow} arrow={arrow} label={label} press={press}/>)}
+    {watch && <>
+      <View style={filmBar.divider} accessible={false}/>
+      <FilmCommand label={copy[lang].watch} press={watch.press} disabled={watch.disabled} primary/>
+    </>}
+    <FilmCommand label={playing?"Ⅱ  Pause":lang==="fr"?"▶  Lecture":"▶  Play"} disabled={!toggle}
+      press={()=>toggle?.()}/>
+    <FilmCommand label={"↩  "+(lang==="fr"?"Retour":"Back")} accessibilityLabel={copy[lang].back}
+      focusedByDefault press={close}/>
   </View>;
 }
 
@@ -52,15 +136,19 @@ function Action({label, onPress, primary=false, preferred=false, focusable=true,
   label:string;onPress:()=>void;primary?:boolean;preferred?:boolean;focusable?:boolean;disabled?:boolean;selected?:boolean;
 }) {
   const [focused,setFocused] = useState(false);
+  const compact=useContext(TvSettingAppearance);
   return <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{disabled,selected}} disabled={disabled}
     hasTVPreferredFocus={preferred} focusable={focusable && !disabled}
     onFocus={()=>setFocused(true)} onBlur={()=>setFocused(false)} onPress={onPress}
-    style={({pressed})=>[styles.button,(primary || selected) && styles.primary,focused && styles.focus,pressed && styles.pressed]}>
-    <Text style={[styles.buttonText,(primary || selected) && styles.primaryText,focused && styles.focusText,disabled && styles.disabledText]}>{label}</Text>
+    style={({pressed})=>compact
+      ? [tvSettingsStyles.button,(primary || selected) && tvSettingsStyles.selected,focused && tvSettingsStyles.focus,pressed && styles.pressed]
+      : [styles.button,(primary || selected) && styles.primary,focused && styles.focus,pressed && styles.pressed]}>
+    <Text style={compact ? [tvSettingsStyles.text,focused && styles.focusText,disabled && styles.disabledText] :
+      [styles.buttonText,(primary || selected) && styles.primaryText,focused && styles.focusText,disabled && styles.disabledText]}>{label}</Text>
   </Pressable>;
 }
 
-function Trailer({close,prepared,t}: {close:()=>void;prepared?:VideoPlayer;t:Copy}) {
+function Trailer({close,prepared,t,lang}: {close:()=>void;prepared?:VideoPlayer;t:Copy;lang:Language}) {
   const started=useRef(performance.now());
   const [firstFrame,setFirstFrame]=useState<number>();
   const coldPlayer=useVideoPlayer(prepared?null:trailerSource);
@@ -71,6 +159,16 @@ function Trailer({close,prepared,t}: {close:()=>void;prepared?:VideoPlayer;t:Cop
   },[player,prepared]);
   const {status}=useEvent(player,"statusChange",{status:player.status});
   const {isPlaying}=useEvent(player,"playingChange",{isPlaying:player.playing});
+  if(androidTV)return <Modal visible statusBarTranslucent navigationBarTranslucent onRequestClose={close}>
+    <View style={{flex:1,backgroundColor:"black"}}>
+      <VideoView player={player} style={styles.video} nativeControls contentFit="contain"
+        onFirstFrameRender={()=>setFirstFrame(value=>value??Math.round(performance.now()-started.current))}/>
+      <Text style={styles.videoMeta} accessibilityLiveRegion="polite">{status==="error"?t.videoError:
+        firstFrame!==undefined?`${t.firstFrame} · ${firstFrame} ms · © Blender Foundation · CC BY 3.0`:
+          "© Blender Foundation · CC BY 3.0"}</Text>
+      <TvPlaybackBar lang={lang} playing={isPlaying} toggle={()=>isPlaying?player.pause():player.play()} close={close}/>
+    </View>
+  </Modal>;
   return <Modal visible onRequestClose={close}>
     <InsetsView style={[styles.safe,{backgroundColor:colors.night}]}><View style={styles.videoPage}>
       <VideoView player={player} style={styles.video} nativeControls contentFit="contain" onFirstFrameRender={()=>setFirstFrame(value=>value??Math.round(performance.now()-started.current))}/>
@@ -94,6 +192,8 @@ export default function App(){
   const {width,fontScale}=useWindowDimensions();
   const tablet=!tv && width>=720 && width/fontScale>=620;
   const [panel,setPanel]=useState<"about"|"search"|"favorites"|"profiles">();
+  const [tvSection,setTvSection]=useState<TvSection>("platforms");
+  const [filmMenu,setFilmMenu]=useState<"actions"|"synopsis">();
   const [selectedFilm,setSelectedFilm]=useState<Film>();
   const [query,setQuery]=useState("");
   const [searchResults,setSearchResults]=useState<Film[]>();
@@ -106,6 +206,7 @@ export default function App(){
   const writes=useRef(Promise.resolve());
   const profile=activeProfile(store);
   const [profileName,setProfileName]=useState("");
+  const [profileEditor,setProfileEditor]=useState<"add"|"rename">();
   const [profileReady,setProfileReady]=useState(false);
   const [pinForm,setPinForm]=useState<{kind:"unlock"; target:Profile}|{kind:"edit"; target:Profile}>();
   const [pin,setPin]=useState("");
@@ -114,18 +215,23 @@ export default function App(){
   const [pinField,setPinField]=useState<"current"|"new"|"confirm">("current");
   const [pinBusy,setPinBusy]=useState(false);
   const [criteria,setCriteria]=useState<Criteria>(profile.criteria);
+  const [platformSaved,setPlatformSaved]=useState(false);
   const [numberFilters,setNumberFilters]=useState({runtime:"0",minYear:"0",maxYear:"0"});
   const [backupPreview,setBackupPreview]=useState<{owner:string; data:ReturnType<typeof importBackup>}>();
   const backupPicker=useRef(0);
   const [exported,setExported]=useState("");
   const [opinion,setOpinion]=useState<boolean>();
   const [offers,setOffers]=useState<Awaited<ReturnType<typeof movieOffer>>>();
+  const [tvOffer,setTvOffer]=useState<{key:string;value:Offer|null|"error"}>();
   const [checkingOffer,setCheckingOffer]=useState(false);
   const offerRequest=useRef<AbortController | undefined>(undefined);
   const [queue,setQueue]=useState(demo.slice(0,6));
   const [live,setLive]=useState(false);
   const [settings,setSettings]=useState(false);
   const [video,setVideo]=useState(false);
+  const [youtube,setYoutube]=useState<{id:string;url:string}>();
+  const tvFocus=useRef<FilmControl>("watch");
+  const directionStart=useRef<{key:string;control:FilmControl} | undefined>(undefined);
   const [preload,setPreload]=useState(false);
   const [prepared,setPrepared]=useState<VideoPlayer>();
   const [classification,setClassification]=useState<"seen"|"rejected"|null>(null);
@@ -145,6 +251,11 @@ export default function App(){
   const cataloguePage=useRef({next:2,last:1});
   const film=selectedFilm ?? (live?queue[0]:localFilm(queue[0],t));
   const realFilm=film.id<demoOffset;
+  const awaitingFilm=tvRelease && !realFilm;
+  const selectedProviders=androidTV?providerIds(profile.criteria.providers):profile.criteria.providers;
+  const discoveryCriteria=selectedProviders.length<=40 ? {...profile.criteria,providers:selectedProviders} : profile.criteria;
+  const offerKey=`${film.id}/${profile.id}/${profile.criteria.region}/${profile.criteria.providers.join(",")}`;
+  const currentTvOffer=tvOffer?.key===offerKey ? tvOffer.value : undefined;
   const favorite=profile.history.entries.some(entry=>entry.id===film.id && entry.liked);
 
   function resetDiscovery(history=profile.history) {
@@ -210,7 +321,8 @@ export default function App(){
       resetDiscovery(activeProfile(updated).history);
       setJson("");setQuery("");setSearchResults(undefined);setSearching(false);
       setClassification(null);setOffers(undefined);setCheckingOffer(false);
-      setProfileName("");setExported("");setBackupPreview(undefined);
+      setProfileName("");setProfileEditor(undefined);setExported("");setBackupPreview(undefined);
+      if(androidTV)resetSettingsDraft(activeProfile(updated).criteria);
       clearPinForm();setPinBusy(false);setProfileReady(true);
       setPanel(undefined);
     },pinFailure);
@@ -257,6 +369,16 @@ export default function App(){
   },[film.id,profile.id]);
 
   useEffect(()=>{
+    if(!androidTV || !profileReady || !realFilm || !endpoint)return;
+    const controller=new AbortController();
+    void movieOffer(endpoint,film.id,profile.criteria.region,controller.signal,profile.criteria.providers).then(
+      value=>{if(!controller.signal.aborted)setTvOffer({key:offerKey,value:value??null});},
+      ()=>{if(!controller.signal.aborted)setTvOffer({key:offerKey,value:"error"});},
+    );
+    return ()=>controller.abort();
+  },[offerKey,profileReady]);
+
+  useEffect(()=>{
     const missing=6-queue.length;
     if(missing<=0 || loading.current)return;
     if(!live){
@@ -273,7 +395,7 @@ export default function App(){
         const pageLimit=cataloguePage.current.next+2;
         while(candidates.current.length<missing && cataloguePage.current.next<=Math.min(cataloguePage.current.last,pageLimit)){
           const page=cataloguePage.current.next;
-          const response=await tmdb(endpoint,discoverRoute(profile.criteria,catalogueLanguage.current)+`&page=${page}`,controller.signal);
+          const response=await tmdb(endpoint,discoverRoute(discoveryCriteria,catalogueLanguage.current)+`&page=${page}`,controller.signal);
           if(controller.signal.aborted)return;
           cataloguePage.current.next++;
           const films=movieResults(response.results).filter(f=>!excluded.has(f.id) && !touched.current.has(f.id));
@@ -283,10 +405,7 @@ export default function App(){
         const upcoming=candidates.current.splice(0,missing).filter(item=>!excluded.has(item.id));
         const cards=await Promise.all(upcoming.map(f=>details(endpoint,f,controller.signal,catalogueLanguage.current).catch(()=>f)));
         if(controller.signal.aborted)return;
-        for(const card of cards) {
-          const url=image(card.backdrop_path) || image(card.poster_path,"w500");
-          if(url)void Image.prefetch(url,"memory").catch(()=>false);
-        }
+        cards.forEach(prefetchArtwork);
         if(!controller.signal.aborted && cards.length){
           const latest=excludedFilms(activeProfile(stored.current).history);
           setQueue(current=>{
@@ -307,7 +426,7 @@ export default function App(){
     setBusy(true);notify(c=>c.loading,"catalogue");
     try{
       const excluded=excludedFilms(profile.history);
-      const route=discoverRoute(profile.criteria,lang);
+      const route=discoverRoute(discoveryCriteria,lang);
       const films:Film[]=[];
       let page=1, last=1;
       do {
@@ -328,8 +447,7 @@ export default function App(){
       catalogueLanguage.current=lang;setLive(true);setQueue(cards);
       if(fromSettings){setSelectedFilm(undefined);closeSettings();}
       setNotice(undefined);
-      for(const card of cards)for(const url of [image(card.backdrop_path)||image(card.poster_path,"w500")])
-        if(url)void Image.prefetch(url,"memory").catch(()=>false);
+      cards.forEach(prefetchArtwork);
     }catch(e){if(!controller.signal.aborted)notify(c=>requestError(e,c),fromSettings?"catalogue":"film");}
     finally{if(!controller.signal.aborted)setBusy(false);}
   }
@@ -339,7 +457,8 @@ export default function App(){
   },[profileReady,profile.id,profile.criteria,lang]);
 
   function next(){
-    if(selectedFilm){searchRequest.current?.abort();setSelectedFilm(undefined);return;}
+    if(selectedFilm){searchRequest.current?.abort();tvFocus.current="watch";setSelectedFilm(undefined);return;}
+    if(awaitingFilm)return;
     if(Date.now()-lastMove.current<160)return;
     lastMove.current=Date.now();
     if(queue.length===1){
@@ -348,6 +467,7 @@ export default function App(){
       else notify(c=>c.end);
       return;
     }
+    tvFocus.current="watch";
     setQueue(current=>current.length>1?current.slice(1):current);
   }
   async function openStreaming(){
@@ -357,6 +477,10 @@ export default function App(){
       catch{notify(c=>c.failed);}
       return;
     }
+    if(androidTV && currentTvOffer!=="error"){
+      if(currentTvOffer)setOffers(currentTvOffer);
+      return;
+    }
     if(!endpoint || checkingOffer)return;
     const controller=new AbortController();
     offerRequest.current?.abort();
@@ -364,8 +488,10 @@ export default function App(){
     setCheckingOffer(true);
     try{
       setNotice(undefined);
-      const offer=await movieOffer(endpoint,film.id,profile.criteria.region,controller.signal);
+      const offer=await movieOffer(endpoint,film.id,profile.criteria.region,controller.signal,
+        androidTV?profile.criteria.providers:undefined);
       if(!controller.signal.aborted){
+        if(androidTV)setTvOffer({key:offerKey,value:offer??null});
         setOffers(offer);
         if(!offer)notify(()=>m.noOffer);
       }
@@ -376,6 +502,7 @@ export default function App(){
   async function runSearch(){
     const term=query.trim();
     if(!term || searching)return;
+    if(tvRelease && !endpoint){notify(c=>c.catalogueUnavailable,"search");return;}
     const controller=new AbortController();
     searchRequest.current?.abort();
     searchRequest.current=controller;
@@ -394,6 +521,7 @@ export default function App(){
     searchRequest.current?.abort();
     const controller=new AbortController();
     searchRequest.current=controller;
+    tvFocus.current="watch";
     setSelectedFilm(item.id>=demoOffset?localFilm(item,t):item);
     closeSettings(false);
     if(item.id<demoOffset && endpoint){
@@ -419,6 +547,7 @@ export default function App(){
   function confirmClassification(){
     if(!classification)return;
     changeHistory(history=>classifyFilm(history,film,classification,opinion),history=>{
+      tvFocus.current="watch";
       const excluded=excludedFilms(history);
       candidates.current=candidates.current.filter(card=>!excluded.has(card.id));
       setQueue(current=>{
@@ -432,33 +561,53 @@ export default function App(){
   }
 
   function openClassification(kind:"seen"|"rejected"){
-    if(!hydrated)return;
+    if(!hydrated || awaitingFilm)return;
     setOpinion(undefined);
     setClassification(kind);
   }
-  const trailer=trailerFor(realFilm?film:{...film,id:film.id-demoOffset},realFilm);
+  const trailer=trailerFor(realFilm?film:{...film,id:film.id-demoOffset},realFilm,!tvRelease);
+  function finishTrailer(){
+    setNotice(undefined);
+    setYoutube(undefined);
+  }
   function playTrailer(){
     if(trailer?.type==="local")setVideo(true);
-    if(trailer?.type==="youtube")void Linking.openURL(trailer.url).catch(()=>notify(()=>m.trailerUnavailable));
+    if(trailer?.type==="youtube"){
+      if(androidTV && film.trailer)setYoutube({id:film.trailer,url:trailer.url});
+      else void Linking.openURL(trailer.url).catch(()=>notify(()=>m.trailerUnavailable));
+    }
   }
   useEffect(()=>{
     if(!profileReady || !tv || Platform.OS!=="android")return;
     const listener=DeviceEventEmitter.addListener("cinechoixMediaKey",()=>{
-      if(!settings && !video && !classification && !offers)playTrailer();
+      if(!settings && !filmMenu && !video && !youtube && !classification && !offers)playTrailer();
     });
     return ()=>listener.remove();
-  },[profileReady,settings,video,classification,film.id,film.trailer,offers]);
+  },[profileReady,settings,filmMenu,video,youtube,classification,film.id,film.trailer,offers]);
+  const canWatch=realFilm ? !!endpoint && currentTvOffer!==null : film.id===demoOffset+1;
   useTVEventHandler(event=>{
-    if(!profileReady || !tv || settings || video || classification || offers || event.eventKeyAction===0)return;
+    if(!profileReady || !tv || settings || filmMenu || video || youtube || classification || offers)return;
+    if(event.eventKeyAction===0){
+      if(androidTV && directionStart.current?.key!==event.eventType)
+        directionStart.current={key:event.eventType,control:tvFocus.current};
+      return;
+    }
+    const origin=directionStart.current?.key===event.eventType ? directionStart.current.control : tvFocus.current;
+    directionStart.current=undefined;
+    // Let Android move between the two actions before applying the edge shortcuts.
+    if(androidTV && ((event.eventType==="right" && origin==="watch" && trailer) ||
+      (event.eventType==="left" && origin==="trailer" && canWatch)))return;
     const now=Date.now();
     if(lastShortcut.current.type===event.eventType && now-lastShortcut.current.at<250)return;
     lastShortcut.current={type:event.eventType,at:now};
     switch(event.eventType){
-      case "up":setSettings(true);break;
+      case "up":if(androidTV)openTvSettings();else setSettings(true);break;
       case "down":next();break;
       case "left":openClassification("seen");break;
       case "right":openClassification("rejected");break;
       case "playPause":if(Platform.OS!=="android")playTrailer();break;
+      case "menu":if(androidTV)setFilmMenu("actions");break;
+      case "info":if(androidTV && !awaitingFilm && film.overview)setFilmMenu("synopsis");break;
     }
   });
 
@@ -494,6 +643,26 @@ export default function App(){
     {feedback("film")}
     {checkingOffer && <Text style={styles.meta}>{m.checkingOffer}</Text>}
   </View>;
+  const tvFilmActive=!settings && !filmMenu && !video && !youtube && !classification && !offers;
+  const tvDefault:FilmControl=tvFocus.current==="trailer" && trailer ? "trailer" :
+    canWatch ? "watch" : trailer ? "trailer" : "next";
+  const shortcut=(key:string,label:string)=><Text style={[filmBar.label,filmBar.shortcut]} numberOfLines={1}
+    adjustsFontSizeToFit minimumFontScale={0.72}><Text style={filmBar.key}>{key}</Text>  {label}</Text>;
+  const tvCommands=androidTV && <View style={filmBar.bar}>
+    {shortcut("←",t.seen)}
+    {shortcut("↑",t.settings)}
+    {tvDefault==="next" ? <FilmCommand label={"↓  "+(selectedFilm?m.returnDiscovery:t.undecided)} press={next}
+      focusedByDefault={tvFilmActive} onLongPress={()=>setFilmMenu("actions")}
+      onFocus={()=>{tvFocus.current="next";}}/> : shortcut("↓",selectedFilm?m.returnDiscovery:t.undecided)}
+    {shortcut("→",t.rejected)}
+    <View style={filmBar.divider} accessible={false}/>
+    <FilmCommand label={"OK  "+t.watch} press={()=>void openStreaming()} disabled={!canWatch} primary
+      focusedByDefault={tvFilmActive && tvDefault==="watch"} onLongPress={()=>setFilmMenu("actions")}
+      onFocus={()=>{tvFocus.current="watch";}}/>
+    <FilmCommand label={"▶  "+t.trailer} press={playTrailer} disabled={!trailer}
+      focusedByDefault={tvFilmActive && tvDefault==="trailer"} onLongPress={()=>setFilmMenu("actions")}
+      onFocus={()=>{tvFocus.current="trailer";}}/>
+  </View>;
   const artworkStyle=tv?styles.poster:tablet?styles.tabletPoster:styles.mobilePoster;
   const artworkView=localArtwork
     ? <LocalImage source={source} fadeDuration={0} accessible={false} style={artworkStyle} resizeMode="cover"/>
@@ -515,10 +684,25 @@ export default function App(){
     setPanel(nextPanel);
     setSettings(true);
     if(nextPanel==="search")setSearchResults(undefined);
-    if(nextPanel==="profiles"){
-      setCriteria(profile.criteria);
-      setNumberFilters({runtime:String(profile.criteria.runtime),minYear:String(profile.criteria.minYear),maxYear:String(profile.criteria.maxYear)});
-    }
+    if(nextPanel==="profiles")resetSettingsDraft(profile.criteria);
+  }
+  function resetSettingsDraft(saved:Criteria){
+    setPlatformSaved(false);
+    setCriteria(saved);
+    setNumberFilters({runtime:String(saved.runtime),minYear:String(saved.minYear),maxYear:String(saved.maxYear)});
+  }
+  function openTvSettings(){
+    resetSettingsDraft(profile.criteria);
+    setPanel(undefined);
+    setSettings(true);
+  }
+  function selectTvSection(section:TvSection){
+    if(section===tvSection || pinBusy)return;
+    if(pinForm)clearPinForm();
+    setProfileEditor(undefined);
+    setBackupPreview(undefined);
+    setNotice(undefined);
+    setTvSection(section);
   }
   function previewBackup(text:string){
     backupPicker.current++;
@@ -573,34 +757,55 @@ export default function App(){
       notify(c=>c.applied(replacement.criteria.region,replacement.history.entries.length,replacement.criteria.providers.length),"backup");
     });
   }
-  function saveCriteria(){
+  function saveCriteria(platformsOnly=false){
+    if(platformsOnly){setPlatformSaved(false);setNotice(undefined);}
     try{
       const values=Object.fromEntries(Object.entries(numberFilters).map(([key,value])=>[key,Number(value)]));
-      const checked=criteriaFrom({...criteria,...values,region:criteria.region.trim().toUpperCase()});
+      const checked=criteriaFrom(platformsOnly ? {...profile.criteria,providers:criteria.providers} :
+        {...criteria,...values,region:criteria.region.trim().toUpperCase(),
+          providers:androidTV?profile.criteria.providers:criteria.providers});
       changeStore(current=>updateProfile(current,profile.id,{criteria:checked}),()=>{
-        setCriteria(checked);resetDiscovery();notify(()=>m.saved,"criteria");
-      });
+        setCriteria(current=> !androidTV?checked : platformsOnly ? {...current,providers:checked.providers} :
+          {...checked,providers:current.providers});
+        resetDiscovery();
+        if(platformsOnly)setPlatformSaved(true);
+        else notify(()=>m.saved,"criteria");
+      },platformsOnly?()=>notify(()=>m.diskError,"criteria"):undefined);
     }catch{notify(()=>m.badCriteria,"criteria");}
   }
   function setChoice(key:"providers"|"genres",value:number,aliases:readonly number[]=[]){
     const group=[value,...aliases];
+    if(androidTV && tvSection==="platforms"){setPlatformSaved(false);setNotice(undefined);}
     setCriteria(current=>({...current,[key]:current[key].some(id=>group.includes(id))?
       current[key].filter(id=>!group.includes(id)):[...current[key],value]}));
   }
-  function changeLanguage(){
-    const language=lang==="fr"?"en":"fr";
+  function changeLanguage(language:Language=lang==="fr"?"en":"fr"){
+    if(language===lang)return;
     setLang(language);
     try{saveLanguage(language);setNotice(undefined);}
     catch{notify(c=>c.unsavedLanguage,"language");}
   }
   const settingsBack=()=>{
     if(pinBusy)return;
+    if(profileEditor){setProfileEditor(undefined);setNotice(undefined);return;}
     if(pinForm){clearPinForm();return;}
     if(backupPreview){setBackupPreview(undefined);return;}
+    if(androidTV && (panel==="search" || panel==="favorites")){closeSettings();setFilmMenu("actions");return;}
     if(panel){searchRequest.current?.abort();setSearching(false);setPanel(undefined);}
     else closeSettings();
   };
-  const entries=panel==="favorites"?profile.history.entries.filter(entry=>entry.liked).map(entry=>{
+  useEffect(()=>{
+    if(!androidTV || profileReady || (!profileEditor && !pinForm))return;
+    const listener=BackHandler.addEventListener("hardwareBackPress",()=>{
+      if(!pinBusy){
+        if(pinForm)clearPinForm();
+        else {setProfileEditor(undefined);setNotice(undefined);}
+      }
+      return true;
+    });
+    return ()=>listener.remove();
+  },[profileReady,profileEditor,pinForm,pinBusy]);
+  const entries=panel==="favorites"?profile.history.entries.filter(entry=>entry.liked && (!tvRelease || entry.id<demoOffset)).map(entry=>{
     const item={id:entry.id,title:entry.title,overview:"",release_date:"",vote_average:0,genre_ids:entry.genres};
     return item.id>=demoOffset?localFilm(item,t):item;
   }):searchResults;
@@ -641,18 +846,167 @@ export default function App(){
     }}/>
     {!profileReady && feedback("pin")}
   </>;
+  function editTvProfile(kind:"add"|"rename"){
+    setNotice(undefined);
+    setProfileName(kind==="rename"?profile.name:"");
+    setProfileEditor(kind);
+  }
+  const tvProfileChoices=<TvProfiles profiles={store.profiles} preferredId={profileReady?undefined:profile.id} family={m.family}
+    add={m.addProfileAction} locked={m.locked} disabled={pinBusy} choose={chooseProfile} create={()=>editTvProfile("add")}/>;
+  const tvProfileForm=profileEditor && <View style={tvSetup.form}>
+    <Text accessibilityRole="header" style={styles.sectionTitle}>{profileEditor==="rename"?m.renameProfile:m.addProfileAction}</Text>
+    <TextInput style={styles.input} accessibilityLabel={m.newName} placeholder={m.newName} maxLength={40}
+      placeholderTextColor={colors.ice} value={profileName} onChangeText={setProfileName}/>
+    <View style={styles.actions}>
+      <Action label={t.cancel} preferred onPress={()=>{setNotice(undefined);setProfileEditor(undefined);}} disabled={pinBusy}/>
+      <Action label={profileEditor==="rename"?t.confirm:m.addProfile} primary disabled={pinBusy || !profileName.trim()} onPress={()=>{
+        if(profileEditor==="add"){
+          changeProfile(current=>createProfile(current,profileName));
+        }else{
+          setPinBusy(true);
+          changeStore(current=>renameProfile(current,profile.id,profileName),()=>{
+            setPinBusy(false);setProfileEditor(undefined);
+          },()=>{setPinBusy(false);notify(()=>m.badProfileName,"pin");});
+        }
+      }}/>
+    </View>
+    {feedback("pin")}
+  </View>;
+  const aboutContent=<>
+          <Signature/><Text style={styles.studio}>{t.studio}</Text>
+          <Text style={styles.overview}>{t.slogan}</Text>
+          <View style={styles.section}>
+            <Text accessibilityRole="header" style={styles.sectionTitle}>{t.data}</Text>
+            <Image source={require("./assets/brand/tmdb.png")} style={{width:120,height:16}} contentFit="contain"
+              accessible accessibilityLabel="TMDB"/>
+            <Text style={styles.overview}>{t.tmdbCredit}</Text>
+            <Text style={styles.overview}>{m.source}</Text>
+            <Text style={styles.overview}>{androidTV
+              ? lang==="fr"?"Le lecteur intégré utilise YouTube, qui peut diffuser ses propres annonces."
+                :"The embedded player uses YouTube, which may show its own ads."
+              : m.externalVideoInfo}</Text>
+            {androidTV && <Action label={lang==="fr"?"Confidentialité Google":"Google Privacy Policy"}
+              onPress={()=>void Linking.openURL("https://policies.google.com/privacy").catch(()=>notify(c=>c.failed,"data"))}/>}
+            {!tvRelease && <>
+              <Text accessibilityRole="header" style={styles.sectionTitle}>{t.videoCredit}</Text>
+              <Text style={styles.overview}>{t.blenderCredit}</Text>
+            </>}
+          </View>
+
+  </>;
+  const criteriaContent=<>
+            <View style={androidTV?tvSettingsStyles.field:undefined}>
+              <Text style={styles.meta}>{m.region}</Text>
+              <TextInput style={androidTV?[styles.input,tvSettingsStyles.input,tvSettingsStyles.value]:styles.input}
+                accessibilityLabel={m.region} value={criteria.region} autoCapitalize="characters"
+                maxLength={2} onChangeText={region=>setCriteria(current=>({...current,region}))}/>
+            </View>
+            {(["runtime","minYear","maxYear"] as const).map(key=><View key={key} style={androidTV?tvSettingsStyles.field:undefined}>
+              <Text style={styles.meta}>{m[key]}</Text>
+              <TextInput style={androidTV?[styles.input,tvSettingsStyles.input,tvSettingsStyles.value]:styles.input} accessibilityLabel={m[key]} keyboardType="number-pad" maxLength={4}
+                value={numberFilters[key]} onChangeText={value=>setNumberFilters(current=>({...current,[key]:value}))}/>
+            </View>)}
+            {!androidTV && <><Text style={styles.meta}>{m.platforms}</Text>
+            <View style={styles.actions}>{services.map(([id,name,...aliases])=><Action key={id} label={name}
+              selected={criteria.providers.some(value=>value===id || aliases.some(alias=>alias===value))}
+              onPress={()=>setChoice("providers",id,aliases)}/>)}</View></>}
+            <Text style={styles.meta}>{m.genres}</Text>
+            <View style={styles.actions}>{categories.map(([id,fr,en])=><Action key={id} label={lang==="fr"?fr:en}
+              selected={criteria.genres.includes(id)} onPress={()=>setChoice("genres",id)}/>)}</View>
+            <Action label={m.save} onPress={()=>saveCriteria()}/>
+            {feedback("criteria")}
+  </>;
+  const backupContent=<>
+            <Text style={styles.overview}>{t.legacyInfo}</Text>
+            <TextInput value={json} onChangeText={setJson} multiline autoCorrect={false} autoCapitalize="none" accessibilityLabel={t.json}
+              placeholder={t.paste} placeholderTextColor={tv?colors.ice:colors.slate}
+              style={androidTV?[styles.input,tvSettingsStyles.input]:styles.input}/>
+            <Action label={t.restore} disabled={!hydrated || !json.trim()} onPress={()=>previewBackup(json)}/>
+            {(!tv || Platform.OS==="android") && <Action label={m.chooseFile} disabled={!hydrated} onPress={()=>void pickBackup()}/>}
+            {backupPreview && <View style={styles.section}>
+              <Text accessibilityRole="header" style={styles.sectionTitle}>{m.importTitle}</Text>
+              <Text style={styles.meta}>{profile.id==="default"?m.family:profile.name}</Text>
+              <Text style={styles.overview}>{m.importBody}</Text>
+              <View style={styles.actions}>
+                <Action label={t.cancel} onPress={()=>setBackupPreview(undefined)} preferred={tv}/>
+                <Action label={t.confirm} onPress={restoreConfirmed} primary/>
+              </View>
+            </View>}
+            {(!tv || Platform.OS==="android") && <Action label={m.saveArchive} disabled={!hydrated} onPress={()=>void saveBackupFile()}/>}
+            <Action label={m.exportJson} disabled={!hydrated} onPress={()=>{
+              try{setExported(exportBackup(profile));}
+              catch{notify(()=>m.exportError,"backup");}
+            }}/>
+            {exported!=="" && <>
+              <Text style={styles.meta} selectable>{exported}</Text>
+              {!tv && <Action label={m.share} onPress={()=>void Share.share({message:exported})
+                .catch(()=>notify(()=>m.exportError,"backup"))}/>}
+            </>}
+            {feedback("backup")}
+  </>;
+  const tvSections:readonly (readonly [TvSection,string])[]=[
+    ["platforms",m.tvPlatforms],["criteria",m.tvCriteria],["profiles",m.tvProfiles],
+    ["language",t.language],["backup",m.tvBackup],["about",t.about],
+  ];
+  const tvDetails={
+    platforms:<>
+      <Text style={styles.meta}>{m.platformsHint}</Text>
+      <View style={tvSettingsStyles.grid}>{services.map(([id,name,...aliases])=>
+        <View key={id} style={tvSettingsStyles.cell}>
+          <TvSettingOption label={name} logo={platformLogos[id]}
+            selected={criteria.providers.some(value=>value===id || aliases.some(alias=>alias===value))}
+            onPress={()=>setChoice("providers",id,aliases)}/>
+        </View>)}</View>
+      <View style={tvSettingsStyles.actions}><Action label={m.savePlatforms} primary onPress={()=>saveCriteria(true)}/></View>
+      {platformSaved && <Text style={styles.meta} accessibilityLiveRegion="polite">{m.saved}</Text>}
+      {feedback("criteria")}
+    </>,
+    criteria:criteriaContent,
+    profiles:pinFields ?? tvProfileForm ?? <>
+      <View style={tvSettingsStyles.actions}>
+        <Action label={m.managePin} onPress={()=>{
+          clearPinForm();setPinField(profile.pin?"current":"new");setPinForm({kind:"edit",target:profile});
+        }}/>
+        {profile.id!=="default" && <Action label={m.renameProfile} onPress={()=>editTvProfile("rename")}/>}
+      </View>
+      {feedback("pin")}
+      {tvProfileChoices}
+    </>,
+    language:<>
+      <TvSettingOption selected={lang==="fr"} label="Français" onPress={()=>changeLanguage("fr")}/>
+      <TvSettingOption selected={lang==="en"} label="English" onPress={()=>changeLanguage("en")}/>
+      {feedback("language")}
+    </>,
+    backup:backupContent,
+    about:aboutContent,
+  };
   if(!profileReady) return <InsetsView style={styles.safe}>
-    <ScrollView contentContainerStyle={styles.settingsContent} keyboardShouldPersistTaps="handled">
+    <ScrollView contentContainerStyle={androidTV?tvSetup.welcome:styles.settingsContent} keyboardShouldPersistTaps="handled">
       <Signature/>
       <Text accessibilityRole="header" style={styles.title}>{m.chooseProfile}</Text>
-      {hydrated ? pinFields ?? profileChoices : <Text style={styles.meta}>{loadFailed?m.diskError:m.pending}</Text>}
+      {hydrated ? pinFields ?? (androidTV ? tvProfileForm ?? tvProfileChoices : profileChoices) :
+        <Text style={styles.meta}>{loadFailed?m.diskError:m.pending}</Text>}
       {loadFailed && <Action label={m.retry} onPress={hydrate} preferred={tv}/>}
     </ScrollView>
   </InsetsView>;
 
   return <InsetsView style={styles.safe}>
     <StatusBar barStyle={tv?"light-content":"dark-content"} hidden={tv}/>
-    <View style={styles.screen}>
+    {androidTV ? awaitingFilm ? <View style={tvSetup.emptyFilm}>
+      <Signature/>
+      <Text accessibilityRole="header" style={styles.sectionTitle}>{busy?t.loading:t.catalog}</Text>
+      {!busy && (feedback("film") || feedback("catalogue") || <Text style={styles.meta}>{t.catalogueUnavailable}</Text>)}
+      <FilmCommand label={busy?t.loading:m.retry} compact focusedByDefault={tvFilmActive}
+        press={()=>{if(!busy)void loadCatalogue();}} onLongPress={()=>setFilmMenu("actions")}/>
+      <Text style={styles.meta}>↑  {t.settings}   ·   {m.tvActionHint}</Text>
+    </View> : <TvFilm film={film} lang={lang} profile={profile.id==="default"?m.family:profile.name}
+      local={localArtwork} reading={tvFilmActive}
+      logos={currentTvOffer && currentTvOffer!=="error"?currentTvOffer.logos:undefined}
+      noOffer={currentTvOffer===null ? (profile.criteria.providers.length?m.noSelectedOffer:m.noOffer) : undefined}
+      signature={<Signature/>} commands={tvCommands} hint={m.tvActionHint}
+      feedback={<>{feedback("film")}{(checkingOffer || (realFilm && currentTvOffer===undefined)) &&
+        <Text style={styles.meta} accessibilityLiveRegion="polite">{m.checkingOffer}</Text>}</>}/>
+    : <View style={styles.screen}>
       <View style={styles.header}>
         <Signature/>
         <View style={styles.actions}>
@@ -666,7 +1020,7 @@ export default function App(){
           {tablet?<View style={styles.tabletCard}>{artworkView}<View style={styles.tabletCopy}>{info}{actions}{footer}</View></View>:
             <>{artworkView}{info}{actions}{footer}</>}
         </ScrollView>}
-    </View>
+    </View>}
     {offers && <Modal visible onRequestClose={()=>setOffers(undefined)}>
       <InsetsView style={styles.safe}><ScrollView contentContainerStyle={styles.settingsContent}>
         <Text accessibilityRole="header" style={styles.title}>{m.offer}</Text>
@@ -678,7 +1032,21 @@ export default function App(){
       </ScrollView></InsetsView>
     </Modal>}
     {preload && <PreparedPlayer onReady={setPrepared}/>}
-    {video && <Trailer close={()=>setVideo(false)} prepared={preload?prepared:undefined} t={t}/>}
+    {video && <Trailer close={()=>setVideo(false)} prepared={preload?prepared:undefined} t={t} lang={lang}/>}
+    {youtube && <Modal visible statusBarTranslucent navigationBarTranslucent onRequestClose={finishTrailer}>
+      <YouTube id={youtube.id} lang={lang} close={finishTrailer} fallback={<>
+        <Action label={lang==="fr"?"Ouvrir dans YouTube":"Open in YouTube"} onPress={()=>void Linking.openURL(youtube.url)
+          .then(finishTrailer).catch(()=>notify(()=>m.trailerUnavailable,"youtube"))}/>
+        {feedback("youtube")}
+      </>} commands={(toggle,playing)=><TvPlaybackBar lang={lang} toggle={toggle} playing={playing} close={finishTrailer}
+        actions={[
+          {arrow:"←",label:t.seen,press:()=>{finishTrailer();openClassification("seen");}},
+          {arrow:"↑",label:t.settings,press:()=>{finishTrailer();openTvSettings();}},
+          ...(!selectedFilm ? [{arrow:"↓",label:t.undecided,press:()=>{finishTrailer();next();}}] : []),
+          {arrow:"→",label:t.rejected,press:()=>{finishTrailer();openClassification("rejected");}},
+        ]} watch={{disabled:!canWatch || currentTvOffer===undefined,
+          press:()=>{finishTrailer();void openStreaming();}}}/>}/>
+    </Modal>}
     {classification && <Modal visible onRequestClose={()=>setClassification(null)}>
       <InsetsView style={styles.safe}><ScrollView contentContainerStyle={styles.settingsContent}>
         <Text accessibilityRole="header" style={styles.title}>{classification==="seen"?t.seen:t.rejected}</Text>
@@ -693,22 +1061,37 @@ export default function App(){
         <Action label={t.cancel} onPress={()=>setClassification(null)}/>
       </ScrollView></InsetsView>
     </Modal>}
+    {filmMenu && <Modal visible onRequestClose={()=>setFilmMenu(filmMenu==="synopsis"?"actions":undefined)}>
+      <View style={[styles.safe,tvSetup.filmMenu]}>
+        <TvSettingAppearance.Provider value>
+          {filmMenu==="synopsis"?<>
+            <Text accessibilityRole="header" numberOfLines={2} style={styles.sectionTitle}>{film.title}</Text>
+            <TvSynopsis key={film.id} text={film.overview || t.noSynopsis} lang={lang}/>
+            <View style={tvSettingsStyles.actions}>
+              <Action label={m.backActions} preferred onPress={()=>setFilmMenu("actions")}/>
+            </View>
+          </>:<>
+            <Text accessibilityRole="header" style={styles.title}>{m.tvActions}</Text>
+            {!awaitingFilm && !!film.overview && <Action label={m.readSynopsis} preferred onPress={()=>setFilmMenu("synopsis")}/>}
+            <Action label={m.search} preferred={awaitingFilm || !film.overview}
+              onPress={()=>{setFilmMenu(undefined);openPanel("search");}}/>
+            <Action label={m.favorites} onPress={()=>{setFilmMenu(undefined);openPanel("favorites");}}/>
+            {!awaitingFilm && <Action label={favorite?m.remove:m.add} disabled={!hydrated} onPress={toggleFavorite}/>}
+            <Action label={m.undo} disabled={!profile.history.undoId} onPress={()=>changeHistory(
+              undoClassification,history=>{resetDiscovery(history);setFilmMenu(undefined);notify(()=>m.undone);})}/>
+            {feedback("data")}
+            <Action label={t.back} onPress={()=>setFilmMenu(undefined)}/>
+          </>}
+        </TvSettingAppearance.Provider>
+      </View>
+    </Modal>}
     <Modal visible={settings} onRequestClose={settingsBack}>
       <InsetsView style={styles.safe}>
-        {panel==="about"?<ScrollView key="about" contentContainerStyle={styles.settingsContent}>
+        {androidTV && !panel ? <TvSettings title={t.settings} entries={tvSections} active={tvSection} onSelect={selectTvSection}>
+          {tvDetails[tvSection]}
+        </TvSettings>:panel==="about"?<ScrollView key="about" contentContainerStyle={styles.settingsContent}>
           <Text accessibilityRole="header" style={styles.title}>{t.about}</Text>
-          <Signature/><Text style={styles.studio}>{t.studio}</Text>
-          <Text style={styles.overview}>{t.slogan}</Text>
-          <View style={styles.section}>
-            <Text accessibilityRole="header" style={styles.sectionTitle}>{t.data}</Text>
-            <Image source={require("./assets/brand/tmdb.png")} style={{width:120,height:16}} contentFit="contain"
-              accessible accessibilityLabel="TMDB"/>
-            <Text style={styles.overview}>{t.tmdbCredit}</Text>
-            <Text style={styles.overview}>{m.source}</Text>
-            <Text style={styles.overview}>{m.externalVideoInfo}</Text>
-            <Text accessibilityRole="header" style={styles.sectionTitle}>{t.videoCredit}</Text>
-            <Text style={styles.overview}>{t.blenderCredit}</Text>
-          </View>
+          {aboutContent}
           <Action label={t.backSettings} onPress={settingsBack} preferred={tv} primary/>
         </ScrollView>:panel==="search" || panel==="favorites"?<FlatList key={panel} contentContainerStyle={styles.settingsContent} keyboardShouldPersistTaps="handled"
           data={entries ?? []} keyExtractor={item=>String(item.id)}
@@ -716,7 +1099,7 @@ export default function App(){
             onPress={()=>void showFilm(item)}/>}
           ListHeaderComponent={<View style={styles.section}>
           <Text accessibilityRole="header" style={styles.title}>{m[panel]}</Text>
-          <Action label={t.backSettings} onPress={settingsBack} preferred={tv} primary/>
+          <Action label={androidTV?m.backActions:t.backSettings} onPress={settingsBack} preferred={tv} primary/>
           {panel==="search" && <View style={styles.section}>
             <TextInput value={query} onChangeText={setQuery} accessibilityLabel={m.searchHint} placeholder={m.searchHint}
               placeholderTextColor={tv?colors.ice:colors.slate} style={styles.input}
@@ -729,31 +1112,16 @@ export default function App(){
         :panel==="profiles"?<ScrollView key="profiles" contentContainerStyle={styles.settingsContent} keyboardShouldPersistTaps="handled">
           <Text accessibilityRole="header" style={styles.title}>{m.profiles}</Text>
           <Action label={t.backSettings} onPress={settingsBack} preferred={tv} primary/>
-          {pinFields ?? <>
+          {pinFields ?? (androidTV?tvProfileForm:undefined) ?? <>
           <Action label={m.managePin} onPress={()=>{
             clearPinForm();setPinField(profile.pin?"current":"new");setPinForm({kind:"edit",target:profile});
           }}/>
+          {androidTV && profile.id!=="default" && <Action label={m.renameProfile} onPress={()=>editTvProfile("rename")}/>}
           {feedback("pin")}
-          {profileChoices}
+          {androidTV?tvProfileChoices:profileChoices}
           <View style={styles.section}>
             <Text accessibilityRole="header" style={styles.sectionTitle}>{m.criteria}</Text>
-            <Text style={styles.meta}>{m.region}</Text>
-            <TextInput style={styles.input} accessibilityLabel={m.region} value={criteria.region} autoCapitalize="characters"
-              maxLength={2} onChangeText={region=>setCriteria(current=>({...current,region}))}/>
-            {(["runtime","minYear","maxYear"] as const).map(key=><View key={key}>
-              <Text style={styles.meta}>{m[key]}</Text>
-              <TextInput style={styles.input} accessibilityLabel={m[key]} keyboardType="number-pad" maxLength={4}
-                value={numberFilters[key]} onChangeText={value=>setNumberFilters(current=>({...current,[key]:value}))}/>
-            </View>)}
-            <Text style={styles.meta}>{m.platforms}</Text>
-            <View style={styles.actions}>{services.map(([id,name,...aliases])=><Action key={id} label={name}
-              selected={criteria.providers.some(value=>value===id || aliases.some(alias=>alias===value))}
-              onPress={()=>setChoice("providers",id,aliases)}/>)}</View>
-            <Text style={styles.meta}>{m.genres}</Text>
-            <View style={styles.actions}>{categories.map(([id,fr,en])=><Action key={id} label={lang==="fr"?fr:en}
-              selected={criteria.genres.includes(id)} onPress={()=>setChoice("genres",id)}/>)}</View>
-            <Action label={m.save} onPress={saveCriteria}/>
-            {feedback("criteria")}
+            {criteriaContent}
           </View>
           </>}
         </ScrollView>:<ScrollView key="settings" contentContainerStyle={styles.settingsContent} keyboardShouldPersistTaps="handled">
@@ -764,7 +1132,7 @@ export default function App(){
           </View>
           <Text style={styles.meta}>{t.language} · {lang==="fr"?"Français":"English"}</Text>
           <View style={styles.actions}>
-            <Action label={lang==="fr"?"English":"Français"} onPress={changeLanguage}/>
+            <Action label={lang==="fr"?"English":"Français"} onPress={()=>changeLanguage()}/>
           </View>
           {feedback("language")}
           <View style={styles.section}>
@@ -792,31 +1160,7 @@ export default function App(){
           </View>
           <View style={styles.section}>
             <Text accessibilityRole="header" style={styles.sectionTitle}>{t.legacy}</Text>
-            <Text style={styles.overview}>{t.legacyInfo}</Text>
-            <TextInput value={json} onChangeText={setJson} multiline autoCorrect={false} autoCapitalize="none" accessibilityLabel={t.json}
-              placeholder={t.paste} placeholderTextColor={tv?colors.ice:colors.slate} style={styles.input}/>
-            <Action label={t.restore} disabled={!hydrated || !json.trim()} onPress={()=>previewBackup(json)}/>
-            {(!tv || Platform.OS==="android") && <Action label={m.chooseFile} disabled={!hydrated} onPress={()=>void pickBackup()}/>}
-            {backupPreview && <View style={styles.section}>
-              <Text accessibilityRole="header" style={styles.sectionTitle}>{m.importTitle}</Text>
-              <Text style={styles.meta}>{profile.id==="default"?m.family:profile.name}</Text>
-              <Text style={styles.overview}>{m.importBody}</Text>
-              <View style={styles.actions}>
-                <Action label={t.cancel} onPress={()=>setBackupPreview(undefined)} preferred={tv}/>
-                <Action label={t.confirm} onPress={restoreConfirmed} primary/>
-              </View>
-            </View>}
-            {(!tv || Platform.OS==="android") && <Action label={m.saveArchive} disabled={!hydrated} onPress={()=>void saveBackupFile()}/>}
-            <Action label={m.exportJson} disabled={!hydrated} onPress={()=>{
-              try{setExported(exportBackup(profile));}
-              catch{notify(()=>m.exportError,"backup");}
-            }}/>
-            {exported!=="" && <>
-              <Text style={styles.meta} selectable>{exported}</Text>
-              {!tv && <Action label={m.share} onPress={()=>void Share.share({message:exported})
-                .catch(()=>notify(()=>m.exportError,"backup"))}/>}
-            </>}
-            {feedback("backup")}
+            {backupContent}
           </View>
 
         </ScrollView>}

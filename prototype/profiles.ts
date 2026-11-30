@@ -140,6 +140,14 @@ export function createProfile(store: ProfileStore, value: string): ProfileStore 
   return {activeId: id, profiles: [...store.profiles, blankProfile(id, name)]};
 }
 
+export function renameProfile(store:ProfileStore,id:string,value:string):ProfileStore {
+  if(id==="default" || store.activeId!==id)throw new Error("Profil non modifiable.");
+  const name=profileName(value);
+  if(store.profiles.some(profile=>profile.id!==id && profile.name.toLowerCase()===name.toLowerCase()))
+    throw new Error("Ce nom de profil existe déjà.");
+  return {...store,profiles:store.profiles.map(profile=>profile.id===id ? {...profile,name} : profile)};
+}
+
 export class IncorrectPin extends Error {}
 
 export async function selectProfile(store: ProfileStore, id: string, code = ""): Promise<ProfileStore> {

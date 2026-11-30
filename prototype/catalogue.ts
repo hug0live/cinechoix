@@ -1,6 +1,7 @@
-import {tmdb, type Film} from "./model.ts";
+import {image, tmdb, type Film} from "./model.ts";
 import type {History} from "./profiles.ts";
 import type {Language} from "./presentation.ts";
+import {providerIds, serviceGroup} from "./libraryCopy.ts";
 
 const normalise = (text: string) => text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 
@@ -22,7 +23,7 @@ export function movieResults(results: unknown): Film[] {
   return results.filter(film => Number.isSafeInteger(film?.id) && film.id > 0 && film.id <= 2_147_483_647 && typeof film.title === "string");
 }
 
-export async function movieOffer(endpoint: string, id: number, country: string, signal: AbortSignal) {
+export async function movieOffer(endpoint: string, id: number, country: string, signal: AbortSignal, selected?: readonly number[]) {
   const data = await tmdb(endpoint, `movie/${id}/watch/providers`, signal);
   const offer = data.results?.[country];
   if (!offer || typeof offer.link !== "string") return undefined;
@@ -33,10 +34,23 @@ export async function movieOffer(endpoint: string, id: number, country: string, 
   if (link.origin !== "https://www.themoviedb.org" ||
       !(link.pathname === prefix || link.pathname.startsWith(prefix + "-") || link.pathname.startsWith(prefix + "/")))
     return undefined;
-  const providers = [...new Set(["flatrate", "free"].flatMap(kind =>
-    Array.isArray(offer[kind]) ? offer[kind].map((item: {provider_name?: unknown}) => item?.provider_name)
-      .filter((name: unknown): name is string => typeof name === "string") : []))];
-  return providers.length ? {url: link.href, providers} : undefined;
+  const allowed=selected?.length ? new Set(providerIds(selected)) : undefined;
+  const logos = new Map<string, {name:string;url?:string;preferred:boolean}>();
+  for (const kind of ["flatrate","free"]) {
+    if (!Array.isArray(offer[kind])) continue;
+    for (const item of offer[kind]) {
+      if (typeof item?.provider_name !== "string" || !item.provider_name.trim() ||
+          (allowed && !allowed.has(item.provider_id))) continue;
+      const service=selected ? serviceGroup(item.provider_id) : undefined;
+      const name=service?.[1] ?? item.provider_name;
+      const url = typeof item.logo_path === "string" ? image(item.logo_path,"w92") : undefined;
+      const previous=logos.get(name);
+      const preferred=service?.[0]===item.provider_id;
+      if (!previous?.url || (url && preferred && !previous.preferred)) logos.set(name,{name,url,preferred});
+    }
+  }
+  return logos.size ? {url: link.href, providers:[...logos.keys()],
+    logos:[...logos.values()].map(({name,url})=>({name,url}))} : undefined;
 }
 
 export function rankMovies(films: Film[], history: History) {
